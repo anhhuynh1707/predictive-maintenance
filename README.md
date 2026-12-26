@@ -18,7 +18,7 @@ Download the assigned Kaggle archive and extract `machine failure.csv`. The rele
 ```bash
 mkdir -p data/raw
 curl --fail --location \
-  https://api.kaggle.com/v1/datasets/download/shashanknecrothapa/machine-failure-predictions \
+  'https://api.kaggle.com/v1/datasets/download/shashanknecrothapa/machine-failure-predictions?datasetVersionNumber=4' \
   --output data/machine-failure-predictions.zip
 unzip -n data/machine-failure-predictions.zip 'machine failure.csv' -d data/raw
 printf '%s  %s\n' dc6630cd9b1f0f853922fad78a1b6436570d3f1ec863f1dd5c4340ac56bc8a8e \
