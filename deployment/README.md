@@ -6,12 +6,12 @@ Use the pinned project environment and configure the storage URI, frozen model b
 
 ## Start and monitor
 
-These commands use the frozen release artifacts. After extracting the archive, obtain the source CSV and run both preparation commands once to recreate the held-out inputs.
+These commands use the frozen release artifacts. After extracting the archive, obtain the source CSV and run both preparation commands to recreate the held-out inputs under a new `runtime/demo-prep/` path. The archived split manifest remains available under `artifacts/splits/` as evidence.
 
 ```bash
 export SPARK_LOCAL_IP=127.0.0.1
-python -m deployment.ingest --source 'data/raw/machine failure.csv' --storage-uri artifacts/data --artifacts-dir artifacts/ingestion
-python -m deployment.splitting --clean artifacts/data/clean --output artifacts/splits
+python -m deployment.ingest --source 'data/raw/machine failure.csv' --storage-uri runtime/demo-prep/data --artifacts-dir runtime/demo-prep/ingestion
+python -m deployment.splitting --clean runtime/demo-prep/data/clean --output runtime/demo-prep/splits
 ```
 
 Use a fresh demo directory for each new model and checkpoint. From the repository root, start scoring in the first terminal.
@@ -24,7 +24,7 @@ python -m deployment.stream --model "$MODEL/pipeline" --manifest "$MODEL/manifes
 Publish 64 held-out records from the second terminal. Start the local dashboard from a third terminal and open [the operator inbox](http://127.0.0.1:8765).
 
 ```bash
-python -m deployment.replay --source artifacts/splits/test --manifest artifacts/models/assigned-v4-gradient-boosted-trees-weighted/manifest.json --input runtime/demo/input --limit 64 --rows-per-file 8 --interval-seconds 0.5
+python -m deployment.replay --source runtime/demo-prep/splits/test --manifest artifacts/models/assigned-v4-gradient-boosted-trees-weighted/manifest.json --input runtime/demo/input --limit 64 --rows-per-file 8 --interval-seconds 0.5
 python -m deployment.monitoring --database runtime/demo/operator.sqlite
 ```
 

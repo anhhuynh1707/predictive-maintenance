@@ -4,7 +4,7 @@ The Spark driver loads one saved `PipelineModel`, its typed input manifest, and 
 
 ## Run independently of Jupyter
 
-Run these commands from the project root after generating the held-out split, the selected model, and the frozen threshold. Use the pinned Python environment and start HDFS as described in the [environment guide](environment_report.md). The commands below use a separate HDFS input and checkpoint and a persistent local prediction database. Both scoring and replay must use the same input directory. For local development, replace the two HDFS paths with distinct local directories.
+Run the preparation commands in the [operator runbook](../deployment/README.md) to recreate held-out inputs from the assigned CSV. Use the pinned Python environment and start HDFS as described in the [environment guide](environment_report.md). The commands below use the frozen model, separate HDFS paths for input and checkpoint, and a persistent local prediction database. Both scoring and replay must use the same input directory. For local development, replace the two HDFS paths with distinct local directories.
 
 ```bash
 python -m deployment.stream \
@@ -20,7 +20,7 @@ After the scoring command prints its active query ID, replay a bounded number of
 
 ```bash
 python -m deployment.replay \
-  --source artifacts/splits/test \
+  --source runtime/demo-prep/splits/test \
   --manifest artifacts/models/assigned-v4-gradient-boosted-trees-weighted/manifest.json \
   --input hdfs://127.0.0.1:19000/project5/demo/input \
   --rows-per-file 8 --limit 48 --interval-seconds 0.5
@@ -57,6 +57,7 @@ Start the configured HDFS service and run from the project root with the same mo
 ```bash
 run_id=$(date -u +%Y%m%dT%H%M%SZ)
 PYTHONPATH=. python tests/verify_release_stream.py \
+  --splits runtime/demo-prep/splits \
   --hdfs-run "hdfs://127.0.0.1:19000/project5/verification/holdout-$run_id" \
   --runtime "runtime/verification/holdout-$run_id" \
   --output "artifacts/verification/release_stream-$run_id.json"

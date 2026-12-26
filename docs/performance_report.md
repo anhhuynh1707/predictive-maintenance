@@ -15,7 +15,7 @@ The file open-cost estimate is 4 MiB and the suggested minimum scan partition co
 
 The publisher records file visibility immediately after Hadoop's successful atomic rename. The benchmark matches each event ID to the timestamp written at the end of its SQLite sink transaction, immediately before commit. This includes waiting for micro-batch admission, model scoring, and the sink write, with a small gap between the recorded sink timestamp and transaction visibility. Elapsed time begins at the first measured publication and ends at the last measured sink commit marker. Sustained throughput is measured rows divided by that duration. Backlog is the number of published rows still awaiting a sink commit. Spark query progress provides per-batch input rows, input and processing rates, and `triggerExecution` duration. Query job groups and the Spark application REST API record completed tasks by executor and stage. Application-wide task deltas also include Spark work performed by the replay publisher. [Spark monitoring API](https://spark.apache.org/docs/4.0.2/monitoring.html#rest-api)
 
-Use the project Python environment, JDK 17, and the running HDFS service. Use the model version stored in the released alert policy. From the repository root, run the following commands.
+Use the project Python environment, JDK 17, and the running HDFS service. Use the model version stored in the released alert policy. If starting from the archive, generate the held-out feature rows using the [operator runbook](../deployment/README.md) and pass `runtime/demo-prep/splits/test` as the source. The recorded run used the original `artifacts/splits/test` path shown below.
 
 ```bash
 project5_version=assigned-v4-gradient-boosted-trees-weighted
