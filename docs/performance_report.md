@@ -19,7 +19,8 @@ Use the project Python environment, JDK 17, and the running HDFS service. Use th
 
 ```bash
 project5_version=assigned-v4-gradient-boosted-trees-weighted
-python -m deployment.standalone --workers 2 --logs artifacts/benchmarks/standalone -- \
+python -m deployment.standalone --workers 2 --rpc-port 17167 --ui-port 18160 \
+  --logs artifacts/benchmarks/standalone -- \
   python -m deployment.benchmark \
   --source artifacts/splits/test \
   --model "artifacts/models/$project5_version/pipeline" \
@@ -29,7 +30,22 @@ python -m deployment.standalone --workers 2 --logs artifacts/benchmarks/standalo
   --records 96 --rows-per-file 12 --interval-seconds 0.15 --repetitions 2
 ```
 
-The complete results go to `artifacts/benchmarks/streaming.json`; the comparison figure goes to `visualizations/performance_comparison.png`. Spark workers and the SQLite driver sink run on one physical host in this demonstration.
+The complete results go to `artifacts/benchmarks/streaming.json`. The comparison figure goes to `visualizations/performance_comparison.png`. Spark workers and the SQLite driver sink run on one physical host in this demonstration.
+
+## Measured results on the released model
+
+On December 27, Spark 4.0.2 application `app-20261227064414-0000` ran two repetitions of each configuration on the Apple M2 with 8 GB of RAM. Two standalone worker processes with one executor core each used HDFS for the file source and checkpoints. Executors 0 and 1 completed 33 and 22 measured scoring-query tasks respectively, excluding the warm-up and replay publisher. Every run scored all 96 held-out events, generated the same five alerts, and drained its final backlog to zero. The target was 12 rows every 150 ms. Observed publisher rates were 27.17–40.79 rows/s across runs, including the variation in file publication time.
+
+All values below are medians across the two runs per configuration. Input and processing rates summarize Spark's measured micro-batch rates. Sustained rate uses elapsed time from the first file's visibility to the final sink commit marker.
+
+| Configuration | Latency p50 (s) | Latency p95 (s) | Sustained rate (rows/s) | Spark input rate (rows/s) | Spark processing rate (rows/s) | Batch duration p50 (s) | Peak backlog (rows) | Final drain (s) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Baseline | 3.855 | 7.620 | 9.86 | 10.52 | 9.73 | 1.259 | 78 | 7.620 |
+| Faster trigger | 5.010 | 8.308 | 8.72 | 8.30 | 8.28 | 1.450 | 78 | 8.308 |
+| More files | 1.385 | 2.085 | 23.65 | 28.57 | 21.15 | 1.349 | 66 | 1.204 |
+| Parallel scan | 1.796 | 2.539 | 19.62 | 27.55 | 19.47 | 1.519 | 66 | 1.884 |
+
+For this workload, a 250 ms trigger and four-file admission with the 16 MiB scan cap gave the shortest p95 and highest sustained rate. P95 was 73% lower and sustained throughput was 2.40 times the baseline. The one-file settings needed eight measured batches per run. Raising admissions to four reduced that to three or four batches, sharing batch overhead across more rows. Shrinking the scan cap increased the measured scoring-task count from three or four to eight per run and raised p95 to 2.539 seconds. Shortening the trigger alone also increased latency, with measured batches already taking longer than the shorter trigger interval. The SQLite sink is on the driver and the replay itself contributes to local resource contention. These results describe this one-host workload with eight small files per run.
 
 ## Separate offline skew measurement
 
