@@ -29,7 +29,7 @@ SKIP_NAMES = {
     "__pycache__", "artifacts", "checkpoints", "data", "kaggle.json", "runtime",
     "submission",
 }
-EVIDENCE_AREAS = ("benchmarks", "evaluation", "verification")
+EVIDENCE_AREAS = ("benchmarks", "evaluation", "splits", "verification")
 
 
 def release_file(root: Path, path: Path, *, allow_empty: bool = False) -> Path:

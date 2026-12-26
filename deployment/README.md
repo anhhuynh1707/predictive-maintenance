@@ -6,7 +6,29 @@ Use the pinned project environment and configure the storage URI, frozen model b
 
 ## Start and monitor
 
-Start the scoring query before launching the bounded replay or other producer. The producer writes complete files at a controlled rate. Verify that fresh micro-batches appear in the query progress log and that the first accepted prediction arrives in the operator view. Check input rate, processing rate, batch duration, delivery delay, and the latest alert status. The view reports event and processing times separately. Replay event timestamps are simulated when the source CSV has no timestamps.
+These commands use the frozen release artifacts. After extracting the archive, obtain the source CSV and run both preparation commands once to recreate the held-out inputs.
+
+```bash
+export SPARK_LOCAL_IP=127.0.0.1
+python -m deployment.ingest --source 'data/raw/machine failure.csv' --storage-uri artifacts/data --artifacts-dir artifacts/ingestion
+python -m deployment.splitting --clean artifacts/data/clean --output artifacts/splits
+```
+
+Use a fresh demo directory for each new model and checkpoint. From the repository root, start scoring in the first terminal.
+
+```bash
+MODEL=artifacts/models/assigned-v4-gradient-boosted-trees-weighted
+python -m deployment.stream --model "$MODEL/pipeline" --manifest "$MODEL/manifest.json" --threshold artifacts/evaluation/threshold.json --input runtime/demo/input --checkpoint runtime/demo/checkpoint --database runtime/demo/operator.sqlite
+```
+
+Publish 64 held-out records from the second terminal. Start the local dashboard from a third terminal and open [the operator inbox](http://127.0.0.1:8765).
+
+```bash
+python -m deployment.replay --source artifacts/splits/test --manifest artifacts/models/assigned-v4-gradient-boosted-trees-weighted/manifest.json --input runtime/demo/input --limit 64 --rows-per-file 8 --interval-seconds 0.5
+python -m deployment.monitoring --database runtime/demo/operator.sqlite
+```
+
+For HDFS, use the same HDFS input URI in both processes and use a separate HDFS checkpoint URI in the scorer. The SQLite database stays on the supervised driver. For Spark standalone use `--master spark://HOST:PORT` in the scorer; keep replay local when the scorer occupies the worker slots. Verify that fresh micro-batches appear in the operator view. Check input rate, processing rate, batch duration, delivery delay, and the latest alert status. The view reports simulated event time and processing time separately.
 
 Inspect alerts by event ID and model version. Compare the score to the frozen threshold and inspect the relevant equipment or sensor record. Record an acknowledgement after triage. An acknowledgement tracks operator action and does not change the underlying risk score.
 
@@ -19,6 +41,10 @@ If the checkpoint or sink state is unavailable, recover from the paired backups 
 ## Change or roll back a model
 
 Keep the model and its threshold together in an immutable versioned bundle. Validate new versions on labeled data and compare their monitoring behavior before promotion. When deploying a new version, stop prospectively at a recorded source boundary and start a version-specific run with distinct checkpoint and input state. Verify one known alert and one known non-alert. Roll back by restoring the previous model and threshold together, then resume using the coordinated configuration for that version and the documented input boundary.
+
+Review data-quality and monitoring summaries after each shift during rollout. Investigate sustained increases in invalid or missing readings, an unseen product type, a score distribution shift, or a rise in alert rate relative to the validated reference and the team's triage capacity. Check source parsing, units, and sensor calibration first. Investigate any sustained backlog or deterioration in p95 delivery delay against the operator's agreed latency target. Keep these targets configurable for each real deployment.
+
+When technicians confirm failures and inspections, attach the verified outcome and timestamp to the original event ID. Compare the current model's observed recall, false-positive rate, and coverage on those newly labeled records. If performance degrades or the operating conditions change, train a candidate with labeled data available up to the fitting cutoff. Reserve a later labeled slice for validation and one for holdout. Compare the candidate with the current model using the same examples and operating budget. Freeze the candidate threshold from validation, verify serving parity and restart, and promote only after the project owner reviews the new holdout results and alert capacity. Preserve the old version and inbox for rollback.
 
 ## Scope of the evidence
 
