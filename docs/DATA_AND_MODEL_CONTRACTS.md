@@ -2,6 +2,8 @@
 
 The lecturer's Kaggle version 4 archive was verified on December 26, 2026. Use `data/raw/machine failure.csv`, SHA-256 `dc6630cd9b1f0f853922fad78a1b6436570d3f1ec863f1dd5c4340ac56bc8a8e`. The file has 10,000 records, 339 positives and 9,661 negatives, no event timestamps, and distinct `UDI` and `Product ID` per row. The target is same-row `Machine failure`. Exclude `submission.csv` from analysis and do not redistribute either raw file. [Assigned dataset](https://www.kaggle.com/datasets/shashanknecrothapa/machine-failure-predictions)
 
+The official UCI AI4I CSV and the assigned CSV have identical parsed headers and all 10,000 rows in the same order after normalizing the UTF-8 byte-order mark. These are synthetic maintenance snapshots. The declared target differs from the logical OR of the mode flags in 27 records. Keep the declared target and include this discrepancy in the data-quality audit. [UCI AI4I reference source](https://archive.ics.uci.edu/dataset/601/ai4i+2020+predictive+maintenance+dataset)
+
 | Interface | Required behavior |
 | --- | --- |
 | Raw data | Use an explicit CSV schema with header `UDI,Product ID,Type,Air temperature [K],Process temperature [K],Rotational speed [rpm],Torque [Nm],Tool wear [min],Machine failure,TWF,HDF,PWF,OSF,RNF`. Never infer event time from `UDI`. |
