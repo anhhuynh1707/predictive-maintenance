@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Maintenance monitoring</title>
+  <link rel="stylesheet" href="/dashboard.css">
+  <script src="/dashboard.js" defer></script>
+</head>
+<body>
+  <header class="header">
+    <div><h1>Maintenance monitoring</h1><p>Project 5 <span aria-hidden="true">/</span> Spark Structured Streaming</p></div>
+    <p class="status" id="status" role="status">Connecting…</p>
+  </header>
+  <main>
+    <section class="metrics" aria-label="Stream and alert metrics">
+      <article><h2>Scored events</h2><p id="total-events">—</p></article>
+      <article><h2>Open alerts</h2><p id="open-alerts" class="warn">—</p></article>
+      <article><h2>Processing rate</h2><p id="processing-rate">—</p></article>
+      <article><h2>Recent p95 latency</h2><p id="latency">—</p></article>
+    </section>
+    <section class="panel trend">
+      <div class="panel-heading"><h2>Recent failure risk</h2><p id="batch-summary">Waiting for a scored batch</p></div>
+      <canvas id="risk-chart" role="img" aria-label="Recent failure probabilities and alert thresholds"></canvas>
+      <div class="legend"><span class="score-key">Failure probability</span><span class="threshold-key">Alert threshold</span><span>Scores shown in processing order</span></div>
+    </section>
+    <section class="panel">
+      <div class="panel-heading"><h2>Maintenance inbox</h2><p>Times shown in UTC</p></div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Event</th><th>Event time</th><th>Processed at</th><th>Risk</th><th>Threshold</th><th>Model</th><th>Status</th><th>Action</th></tr></thead>
+          <tbody id="alerts"><tr><td colspan="8">Waiting for the stream</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+</body>
+</html>
