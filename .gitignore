@@ -1,0 +1,14 @@
+.DS_Store
+.env
+.env.*
+.venv/
+.ipynb_checkpoints/
+__pycache__/
+.pytest_cache/
+data/
+checkpoints/
+runtime/
+artifacts/
+submission/
+kaggle.json
+
