@@ -6,4 +6,5 @@
 | 2026-12-26 | Downloaded and profiled the official Kaggle version 4 archive. Released the verified snapshot data contract to downstream work. | Validated ZIP CRCs and CSV SHA-256. Counted 10,000 labeled rows, 339 positives, no blank cells or exact duplicates, and unique row/product IDs. |
 | 2026-12-26 | Merged the release scaffold and verified runtime setup and worker registration. | Local Spark `local[2]` returned all three typed Parquet fixture rows. Two standalone workers registered with one core and 768 MiB each. Executor task participation and HDFS remained separate checks. |
 | 2026-12-26 | Verified dataset lineage and local ingestion on the assigned data. | All 10,000 parsed records matched the official UCI AI4I reference. Local PySpark Parquet read-back returned 10,000 clean snapshots and zero quarantined rows. |
+| 2026-12-26 | Merged the checkpointed stream, operator dashboard, and snapshot ingestion. | Spark ingestion tests covered corrupt, duplicate and conflicting records. Synthetic Spark replay persisted exact batch/stream scores, checkpoint recovery and stable notification keys. |
 
