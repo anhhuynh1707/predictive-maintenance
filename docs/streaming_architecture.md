@@ -4,25 +4,26 @@ The Spark driver loads one saved `PipelineModel`, its typed input manifest, and 
 
 ## Run independently of Jupyter
 
-Use project-relative paths from the repository root. The first command can use either the local Spark master or a standalone Spark master URL. Point both commands at the same input directory. Set the `--source` path to the reserved held-out records in cleaned form. Substitute an `hdfs://` URI for shared input and checkpoint directories in the HDFS deployment.
+Run these commands from the project root after generating the held-out split, the selected model, and the frozen threshold. Use the pinned Python environment and start HDFS as described in the [environment guide](environment_report.md). The commands below use a separate HDFS input and checkpoint and a persistent local prediction database. Both scoring and replay must use the same input directory. For local development, replace the two HDFS paths with distinct local directories.
 
 ```bash
 python -m deployment.stream \
-  --model artifacts/models/selected/pipeline \
-  --manifest artifacts/models/selected/manifest.json \
-  --threshold artifacts/models/selected/threshold.json \
-  --input runtime/demo/input \
-  --checkpoint runtime/demo/checkpoint \
+  --model artifacts/models/assigned-v4-gradient-boosted-trees-weighted/pipeline \
+  --manifest artifacts/models/assigned-v4-gradient-boosted-trees-weighted/manifest.json \
+  --threshold artifacts/evaluation/threshold.json \
+  --input hdfs://127.0.0.1:19000/project5/demo/input \
+  --checkpoint hdfs://127.0.0.1:19000/project5/demo/checkpoint \
   --database runtime/demo/alerts.sqlite
 ```
 
-From a separate terminal, replay a bounded number of held-out records. Use a local Spark context for the publisher if the scoring stream already occupies the worker slots.
+After the scoring command prints its active query ID, replay a bounded number of held-out records from a separate terminal. Use new input, checkpoint, and database paths for a fresh demonstration. To target Spark Standalone, pass `--master` and the master URL to the scoring command. Keep the publisher on a local Spark context if the scoring stream already occupies the worker slots.
 
 ```bash
 python -m deployment.replay \
-  --source artifacts/holdout.parquet \
-  --manifest artifacts/models/selected/manifest.json \
-  --input runtime/demo/input --rows-per-file 8 --limit 48 --interval-seconds 0.5
+  --source artifacts/splits/test \
+  --manifest artifacts/models/assigned-v4-gradient-boosted-trees-weighted/manifest.json \
+  --input hdfs://127.0.0.1:19000/project5/demo/input \
+  --rows-per-file 8 --limit 48 --interval-seconds 0.5
 ```
 
 Open the dashboard at `http://127.0.0.1:8765` after starting the local operator service.
@@ -48,6 +49,24 @@ Keep both the Spark checkpoint and the local database for restart. Start the str
 Each result carries an event timestamp, producer publication timestamp, processing timestamp, and sink commit timestamp. Publication time is recorded immediately before building and atomically renaming the small output file. The sink timestamp is recorded immediately before committing the SQLite transaction. Their difference includes the file publication, waiting for the next micro-batch, Spark scoring, and sink writes. It does not measure lead time before equipment failure. The dashboard reports p95 over its 80 most recent predictions. Spark query progress supplies input and processing rates and batch duration.
 
 ## Verification commands
+
+### Assigned holdout on HDFS
+
+Start the configured HDFS service and run from the project root with the same model, split, and frozen policy artifacts. The verifier opens its own dashboard server on a free local port. It requires a new HDFS run path and a new local runtime directory so earlier evidence stays intact.
+
+```bash
+run_id=$(date -u +%Y%m%dT%H%M%SZ)
+PYTHONPATH=. python tests/verify_release_stream.py \
+  --hdfs-run "hdfs://127.0.0.1:19000/project5/verification/holdout-$run_id" \
+  --runtime "runtime/verification/holdout-$run_id" \
+  --output "artifacts/verification/release_stream-$run_id.json"
+```
+
+The recorded verification in `artifacts/verification/release_stream.json` used Spark 4.0.2 and model `assigned-v4-gradient-boosted-trees-weighted` at threshold `0.6535234482646377`. The model version, threshold, and frozen policy checksum match the held-out evaluation. The first six files arrived after query startup and contained 750 rows. After restarting with the original HDFS checkpoint and local database, the query kept its identity and processed seven new files containing 751 rows, including one duplicate.
+
+The sink contained 1,500 unique predictions after 1,501 inputs. All 1,500 batch and streaming probabilities matched exactly, within the `1e-10` acceptance tolerance. All 140 expected alerts appeared, matching the evaluation confusion matrix with 47 true positives and 93 false positives. A dashboard acknowledgement survived the duplicate replay, leaving 139 open alerts. The verifier exercised the dashboard page, data endpoint, and acknowledgement endpoint over HTTP.
+
+### Synthetic fixture and sink tests
 
 ```bash
 python -m unittest discover -s tests -p 'test_streaming_store.py'
