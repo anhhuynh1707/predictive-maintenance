@@ -73,7 +73,6 @@ def verify(archive, holdout, workspace, hdfs_root):
             )
             predictions, alerts, models = wait_for(lambda: read_counts(database, 96), service, log, 100)
             assert predictions == 96 and alerts == 5 and models == 1
-            print(f"Extracted model {policy['model_version']} scored {predictions} held-out events and raised {alerts} alerts.")
         finally:
             service.send_signal(signal.SIGINT)
             try:
@@ -81,6 +80,9 @@ def verify(archive, holdout, workspace, hdfs_root):
             except subprocess.TimeoutExpired:
                 service.terminate()
                 service.wait(timeout=10)
+    contents = log.read_text(encoding="utf-8")
+    assert service.returncode == 0 and "Traceback" not in contents, contents
+    print(f"Extracted model {policy['model_version']} scored {predictions} events, raised {alerts} alerts, and shut down cleanly.")
 
 
 def main():
