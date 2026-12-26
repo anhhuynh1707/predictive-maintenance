@@ -1,0 +1,22 @@
+spark:
+  master: local[2]
+  app_name: project5-predictive-maintenance
+  shuffle_partitions: 4
+  session_timezone: UTC
+
+paths:
+  raw_csv: data/raw/machine failure.csv
+  cleaned_parquet: artifacts/data/clean
+  quarantine_parquet: artifacts/data/quarantine
+  artifacts: artifacts
+  checkpoints: checkpoints
+
+storage:
+  development_uri: artifacts/data
+  hdfs_uri: hdfs://127.0.0.1:19000/project5
+
+dataset:
+  kaggle_slug: shashanknecrothapa/machine-failure-predictions
+  version: 4
+  file_sha256: dc6630cd9b1f0f853922fad78a1b6436570d3f1ec863f1dd5c4340ac56bc8a8e
+  prediction_target: snapshot_classification
