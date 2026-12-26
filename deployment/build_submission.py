@@ -112,11 +112,14 @@ def build_submission(
             raise ValueError("Select a model bundle under artifacts/models")
         if bundle == model_root or not bundle.is_dir():
             raise ValueError("Select the frozen model bundle directory, not all model runs")
+        release_file(root, bundle / "manifest.json")
+        if not any((bundle / "pipeline" / "metadata").glob("part-*")):
+            raise ValueError(f"Spark PipelineModel metadata is missing: {bundle}")
         sources = [
             source for source in bundle.rglob("*")
             if source.is_file()
             and not any(part.startswith(".") for part in source.relative_to(bundle).parts)
-            and source.suffix in {"", ".json", ".parquet", ".yaml", ".yml"}
+            and source.suffix in {"", ".json", ".parquet", ".txt", ".yaml", ".yml"}
             and source.name != "kaggle.json"
         ]
         if not sources:
