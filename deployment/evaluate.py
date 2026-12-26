@@ -17,6 +17,13 @@ from deployment.threshold import BinaryScores, select_alert_threshold
 
 DEFAULT_FPR_BUDGET = 0.05
 EXPECTED_FOLDS = (0, 1, 2)
+FAMILY_LABELS = {
+    "majority": "Majority baseline",
+    "logistic_regression": "Logistic regression",
+    "random_forest": "Random forest",
+    "gradient_boosted_trees": "Gradient-boosted trees",
+    "multilayer_perceptron": "Multilayer perceptron",
+}
 
 
 def score_groups(rows: Iterable[Mapping], *, out_of_fold: bool = False) -> dict:
@@ -101,7 +108,7 @@ def family_candidates(candidates: Mapping, summaries: Mapping) -> dict:
 
 def freeze_from_scores(
     oof_rows: Iterable[Mapping], validation_rows: Iterable[Mapping], candidates: Iterable[Mapping],
-    output: Path, *, max_false_positive_rate: float = DEFAULT_FPR_BUDGET,
+    output: Path, *, max_false_positive_rate: float = DEFAULT_FPR_BUDGET, registry_sha256: str | None = None,
 ) -> dict:
     """Persist a write-once set of thresholds before holdout scores can be opened."""
     oof = score_groups(oof_rows, out_of_fold=True)
@@ -135,6 +142,7 @@ def freeze_from_scores(
     ))
     frozen = {
         "source": "training folds and validation only",
+        "registry_sha256": registry_sha256,
         "positive_class_index": 1,
         "comparison": ">=",
         "candidate_id": winner,
@@ -238,15 +246,16 @@ def plot_evaluation(policy: Mapping, report: Mapping, curves: Mapping, directory
 
     families = list(report["family_candidates"])
     ids = [report["family_candidates"][family] for family in families]
+    labels = [FAMILY_LABELS.get(family, family) for family in families]
     winner = report["selected_candidate"]
     colors = ["#007f86" if candidate == winner else "#595f8e" for candidate in ids]
     cv = report["cross_validation"]
     measured = report["test"]
     comparison = chart("model_comparison", 10, 4.6)
     left, right = comparison.subplots(1, 2, sharey=True)
-    left.barh(families, [cv[c]["mean_pr_auc"] for c in ids],
+    left.barh(labels, [cv[c]["mean_pr_auc"] for c in ids],
               xerr=[cv[c]["sd_pr_auc"] for c in ids], color=colors, capsize=3)
-    right.barh(families, [measured[c]["pr_auc"] for c in ids], color=colors)
+    right.barh(labels, [measured[c]["pr_auc"] for c in ids], color=colors)
     left.set(xlim=(0, 1), xlabel="Mean PR area ± one fold SD", title="Training cross-validation")
     right.set(xlim=(0, 1), xlabel="PR area", title="Held-out test")
     comparison.suptitle("Failure ranking by model family · teal marks the frozen model")
@@ -254,7 +263,7 @@ def plot_evaluation(policy: Mapping, report: Mapping, curves: Mapping, directory
     palette = ("#53458a", "#cf7b20", "#387156", "#905371", "#596371", "#396bb0")
     pr = chart("precision_recall", 8).subplots()
     roc = chart("roc_curve", 8).subplots()
-    for index, (family, candidate_id) in enumerate(zip(families, ids)):
+    for index, (family, candidate_id) in enumerate(zip(labels, ids)):
         scores = curves[candidate_id]
         style = {"color": "#007f86" if candidate_id == winner else palette[index % len(palette)],
                  "linewidth": 2.5 if candidate_id == winner else 1.2}
@@ -285,7 +294,7 @@ def plot_evaluation(policy: Mapping, report: Mapping, curves: Mapping, directory
                        color="white" if rate > 0.62 else "#092229", fontsize=12)
     confusion.set(xticks=(0, 1), yticks=(0, 1), xticklabels=("No alert", "Alert"),
                   yticklabels=("No failure", "Failure"), xlabel="Predicted", ylabel="Actual",
-                  title=f"Held-out confusion matrix · {measured[winner]['family']}")
+                  title=f"Held-out confusion matrix · {labels[ids.index(winner)]}")
 
     threshold_axis = chart("threshold_analysis", 8).subplots()
     validation = policy["validation"][winner]
@@ -304,6 +313,59 @@ def plot_evaluation(policy: Mapping, report: Mapping, curves: Mapping, directory
     for name, figure in figures.items():
         figure.savefig(directory / f"{name}.png", dpi=170, facecolor="white")
 
+
+
+def read_registry(directory: Path) -> tuple[list[dict], str]:
+    content = (Path(directory) / "registry.json").read_bytes()
+    return json.loads(content)["candidates"], hashlib.sha256(content).hexdigest()
+
+
+def freeze_spark_run(
+    spark, development_directory: Path, policy_path: Path, *,
+    max_false_positive_rate: float = DEFAULT_FPR_BUDGET,
+) -> dict:
+    """Read only saved training OOF and validation predictions for freezing."""
+    development_directory = Path(development_directory).resolve()
+    candidates, registry_hash = read_registry(development_directory)
+    scores = [spark.read.parquet(str(development_directory / split)) for split in ("oof", "validation")]
+    return freeze_from_scores(
+        scores[0].toLocalIterator(), scores[1].toLocalIterator(), candidates, policy_path,
+        max_false_positive_rate=max_false_positive_rate, registry_sha256=registry_hash,
+    )
+
+
+def evaluate_registered_holdout(
+    spark, development_directory: Path, split_root: Path, model_root: Path, policy_path: Path,
+    report_path: Path, figures_dir: Path, *, predictions_path: Path,
+) -> dict:
+    """Load a frozen policy before opening test and score the five representatives."""
+    from functools import reduce
+
+    from deployment.model_registry import load_registered_model
+    from deployment.models import score_candidate
+    from deployment.splitting import load_split
+
+    policy, _ = load_frozen_policy(policy_path)
+    candidates, registry_hash = read_registry(development_directory)
+    if policy["registry_sha256"] != registry_hash:
+        raise ValueError("The registry differs from the registry used to freeze the policy")
+    registry = {entry["candidate_id"]: entry for entry in candidates}
+    holdout = load_split(spark, Path(split_root).resolve(), "test").drop("fold")
+    scored = []
+    for candidate_id in policy["family_candidates"].values():
+        entry = registry[candidate_id]
+        if entry["model_version"] is None:
+            outcomes = score_candidate(
+                holdout, candidate_id, constant_probability=entry["parameters"]["constant_probability"],
+            )
+        else:
+            model = load_registered_model(model_root, entry["model_version"])
+            outcomes = score_candidate(holdout, candidate_id, model=model)
+        scored.append(outcomes)
+    predictions_path = Path(predictions_path).resolve()
+    reduce(lambda left, right: left.unionByName(right), scored).write.mode("errorifexists").parquet(str(predictions_path))
+    rows = spark.read.parquet(str(predictions_path)).toLocalIterator()
+    return evaluate_holdout(policy_path, rows, report_path, figures_dir=figures_dir)
 
 def jsonl_rows(path: Path):
     with path.open(encoding="utf-8") as source:
@@ -326,13 +388,40 @@ def main() -> None:
     report.add_argument("--policy", type=Path, default=Path("artifacts/evaluation/threshold.json"))
     report.add_argument("--output", type=Path, default=Path("artifacts/evaluation/evaluation.json"))
     report.add_argument("--figures", type=Path, default=Path("visualizations"))
+    freeze_spark = commands.add_parser("freeze-spark", help="Freeze from the trained Spark run's development scores")
+    freeze_spark.add_argument("--max-fpr", type=float, default=DEFAULT_FPR_BUDGET)
+    report_spark = commands.add_parser("test-spark", help="Score the untouched test split with the frozen Spark models")
+    report_spark.add_argument("--split-root", type=Path, default=Path("artifacts/splits"))
+    report_spark.add_argument("--model-root", type=Path, default=Path("artifacts/models"))
+    report_spark.add_argument("--output", type=Path, default=Path("artifacts/evaluation/evaluation.json"))
+    report_spark.add_argument("--predictions", type=Path, default=Path("artifacts/evaluation/test_predictions"))
+    report_spark.add_argument("--figures", type=Path, default=Path("visualizations"))
+    for command in (freeze_spark, report_spark):
+        command.add_argument("--development", type=Path, default=Path("artifacts/validation/assigned-v4"))
+        command.add_argument("--policy", type=Path, default=Path("artifacts/evaluation/threshold.json"))
+        command.add_argument("--master", default="local[2]")
     args = parser.parse_args()
     if args.action == "freeze":
         candidates = json.loads(args.candidates.read_text(encoding="utf-8"))
         output = freeze_from_scores(jsonl_rows(args.oof), jsonl_rows(args.validation), candidates,
                                     args.policy, max_false_positive_rate=args.max_fpr)
-    else:
+    elif args.action == "test":
         output = evaluate_holdout(args.policy, jsonl_rows(args.test), args.output, figures_dir=args.figures)
+    else:
+        from deployment.stream import spark_session
+
+        spark = spark_session("Project 5 model evaluation", args.master, shuffle_partitions=4)
+        spark.sparkContext.setLogLevel("WARN")
+        try:
+            if args.action == "freeze-spark":
+                output = freeze_spark_run(spark, args.development, args.policy, max_false_positive_rate=args.max_fpr)
+            else:
+                output = evaluate_registered_holdout(
+                    spark, args.development, args.split_root, args.model_root, args.policy, args.output, args.figures,
+                    predictions_path=args.predictions,
+                )
+        finally:
+            spark.stop()
     print(json.dumps({key: output[key] for key in ("model_version", "threshold")}))
 
 

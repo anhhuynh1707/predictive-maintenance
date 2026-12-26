@@ -11,3 +11,14 @@ The write-once `artifacts/evaluation/threshold.json` records all family decision
 PR area is the area under the stepwise precision–recall curve, also called average precision. Ties form one point. The majority reference has PR area equal to failure prevalence and ROC area 0.5 when it emits a constant probability. ROC area uses trapezoidal integration. When a policy emits no alerts, report precision and F1 as zero. Test false-positive rate can fall above the validation assumption due to sampling variation.
 
 `artifacts/evaluation/evaluation.json` and the five evaluation figures contain the executed results. Synthetic fixtures test tied scores, metrics, alert budgets, write-once freezing, candidate coverage, leakage checks, and the holdout test boundary. These fixture scores are not assignment results.
+
+## Reproduce the two-stage Spark evaluation
+
+Run these commands from the project root after the default `assigned-v4` development training run. Change the output paths to start a new experiment. The freeze command reads only the OOF and validation Parquet directories. The test command checks the frozen policy and development registry fingerprint before opening `artifacts/splits/test`.
+
+```bash
+python -m deployment.evaluate freeze-spark
+python -m deployment.evaluate test-spark
+```
+
+The test command loads the fitted Spark pipeline for each frozen representative and writes one Parquet score per candidate and held-out event. It uses the baseline's registered constant, with no model fit. It then reads those scores to create `artifacts/evaluation/evaluation.json` and the five plots. Use the report summary for analysis and keep event-level scores out of the submission archive.
