@@ -69,6 +69,8 @@ def run_cluster(args: argparse.Namespace) -> int:
     master_url = f"spark://{HOST}:{args.rpc_port}"
     master_ui = f"http://{HOST}:{args.ui_port}"
     environment = dict(os.environ)
+    environment.setdefault("SPARK_EXECUTOR_MEMORY", "512m")
+    environment.setdefault("SPARK_DRIVER_MEMORY", "768m")
     environment.update({
         "SPARK_LOCAL_IP": HOST,
         "SPARK_DAEMON_MEMORY": "256m",
