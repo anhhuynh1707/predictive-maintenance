@@ -14,7 +14,7 @@ The input was Kaggle version 4's labeled `machine failure.csv`, with SHA-256 `dc
 | Audit five failure-mode flags | Compare the declared target against their logical OR. Preserve the declared label and exclude mode flags from clean Parquet and the model feature vector. |
 | Preserve complete writes | Verify the clean and quarantine Parquet schemas and row counts in a shared staging directory, publish both by filesystem rename, then read them again at their final URIs. Use a fresh destination for another ingestion run. |
 
-## Actual local Spark results
+## Actual Spark results
 
 The assigned CSV ran with PySpark 4.0.2 and `local[2]`. Local Parquet publication and read-back both succeeded.
 
@@ -47,7 +47,7 @@ All source fields had zero blank values, and no accepted sensor value was null. 
 | Torque (Nm) | 3.8 | 76.6 |
 | Tool wear (min) | 0 | 253 |
 
-The local run is recorded in `artifacts/ingestion/local-audit/data_quality.json` and `data_quality.png`. It read 10,000 clean rows and zero quarantine rows from the published `artifacts/ingestion/local` root. A separate full-data HDFS run is pending and must be verified before claiming distributed storage for this phase.
+The local run read 10,000 clean rows and zero quarantine rows from `artifacts/ingestion/local`. A separate run wrote the entire assigned dataset to `hdfs://127.0.0.1:19000/project5/ingestion/assigned-v4` and read back the same counts from the final clean and quarantine directories. The generated data-quality figure is in `visualizations/data_quality.png` and the HDFS audit is in `artifacts/verification/assigned_hdfs_ingestion.json`.
 
 ## Reproduction
 

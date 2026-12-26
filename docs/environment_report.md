@@ -38,3 +38,7 @@ python -m deployment.hdfs stop
 Use `--runtime` with each HDFS command to keep state in a different local directory, and `--maven` with `install` when Maven is outside `PATH`. The process logs and data paths are under the HDFS runtime directory. Ordinary stop and start operations preserve the NameNode and DataNode storage. [Apache Hadoop single-node deployment](https://hadoop.apache.org/docs/current/hadoop-project-dist/hadoop-common/SingleCluster.html)
 
 The lecturer's brief asks for distributed storage and gives HDFS and S3 as examples. The team reports its single-host topology and records Spark executor participation separately from the HDFS read-back. Google Colab compatibility is a portability target for the notebook. The verification above used local Jupyter on Apple Silicon.
+
+## Single-host executor verification
+
+A standalone Spark master with two workers wrote and read back 240,000 generated probe rows against the same HDFS service. Spark's application REST API reported 9 and 7 completed tasks for executors 1 and 0 respectively, both on `127.0.0.1`. The probe checked both the row count and the sum of the IDs. This was application `app-20261226220933-0000` on one physical host, with one HDFS DataNode. `artifacts/verification/cluster_probe.json` contains the recorded evidence.

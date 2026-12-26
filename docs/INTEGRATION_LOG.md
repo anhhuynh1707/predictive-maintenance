@@ -7,4 +7,5 @@
 | 2026-12-26 | Merged the release scaffold and verified runtime setup and worker registration. | Local Spark `local[2]` returned all three typed Parquet fixture rows. Two standalone workers registered with one core and 768 MiB each. Executor task participation and HDFS remained separate checks. |
 | 2026-12-26 | Verified dataset lineage and local ingestion on the assigned data. | All 10,000 parsed records matched the official UCI AI4I reference. Local PySpark Parquet read-back returned 10,000 clean snapshots and zero quarantined rows. |
 | 2026-12-26 | Merged the checkpointed stream, operator dashboard, and snapshot ingestion. | Spark ingestion tests covered corrupt, duplicate and conflicting records. Synthetic Spark replay persisted exact batch/stream scores, checkpoint recovery and stable notification keys. |
+| 2026-12-26 | Merged the pinned environment and HDFS launcher. Verified full assigned-data HDFS write/read and standalone executor participation. | HDFS returned all 10,000 cleaned input records. A generated 240,000-row HDFS probe returned the expected sum, with two executors completing 16 tasks across one host. |
 
