@@ -51,6 +51,7 @@ python -m deployment.build_submission --notebook submission/executed.ipynb \
   --evidence artifacts/verification/assigned_hdfs_ingestion.json \
   --evidence artifacts/verification/cluster_probe.json \
   --evidence artifacts/verification/release_stream.json \
+  --evidence artifacts/verification/independent_release_audit.json \
   --evidence artifacts/benchmarks/streaming.json \
   --evidence artifacts/benchmarks/skew.json
 python -m zipfile --test submission/project5_submission.zip
