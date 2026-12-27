@@ -6,6 +6,7 @@ import json
 import math
 import os
 from pathlib import Path
+import signal
 import time
 from typing import TYPE_CHECKING
 
@@ -187,9 +188,20 @@ def main():
     parser.add_argument("--trigger", default="2 seconds")
     parser.add_argument("--max-files-per-trigger", type=int, default=1)
     args = parser.parse_args()
+    previous_handlers = {kind: signal.getsignal(kind) for kind in (signal.SIGINT, signal.SIGTERM)}
     spark = spark_session("Project 5 streaming", args.master)
     query = None
+    shutdown_requested = False
+
+    def request_shutdown(_signum, _frame):
+        nonlocal shutdown_requested
+        shutdown_requested = True
+
     try:
+        # PySpark installs its own SIGINT handler at startup. Calling Py4J from
+        # a signal handler can reenter an active gateway read.
+        for kind in previous_handlers:
+            signal.signal(kind, request_shutdown)
         store = AlertStore(args.database)
         bundle = load_scoring_bundle(spark, args.model, args.manifest, args.threshold)
         query = start_stream(
@@ -197,16 +209,23 @@ def main():
             trigger=args.trigger, max_files_per_trigger=args.max_files_per_trigger,
         )
         print(f"Streaming query {query.id} is active for model {bundle.model_version}.", flush=True)
-        while not query.awaitTermination(1):
-            capture_progress(query, store)
-        capture_progress(query, store)
-    except KeyboardInterrupt:
-        print("Stopping the stream; keep its checkpoint and prediction database for restart.", flush=True)
+        while not shutdown_requested and not query.awaitTermination(1):
+            if not shutdown_requested:
+                capture_progress(query, store)
+        if shutdown_requested:
+            print("Stopping the stream; keep its checkpoint and prediction database for restart.", flush=True)
     finally:
-        if query is not None and query.isActive:
-            query.stop()
-            capture_progress(query, store)
-        spark.stop()
+        try:
+            if query is not None:
+                if query.isActive:
+                    query.stop()
+                capture_progress(query, store)
+        finally:
+            try:
+                spark.stop()
+            finally:
+                for kind, handler in previous_handlers.items():
+                    signal.signal(kind, handler)
 
 
 if __name__ == "__main__":
