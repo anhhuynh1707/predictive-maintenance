@@ -4,12 +4,12 @@ import argparse
 from dataclasses import dataclass
 import json
 import math
-import os
 from pathlib import Path
 import signal
 import time
 from typing import TYPE_CHECKING
 
+from deployment.environment import runtime_setting
 from deployment.alerts import AlertStore
 from deployment.replay import SparkFileLocation
 
@@ -34,7 +34,7 @@ def spark_session(name, master=None, *, shuffle_partitions=None):
 
     conf = SparkConf()
     builder = SparkSession.builder.appName(name)
-    builder = builder.master(master or os.environ.get("PROJECT5_SPARK_MASTER") or conf.get("spark.master", "local[2]"))
+    builder = builder.master(master or runtime_setting("SPARK_MASTER") or conf.get("spark.master", "local[2]"))
     builder = builder.config("spark.sql.session.timeZone", "UTC")
     if shuffle_partitions is not None:
         builder = builder.config("spark.sql.shuffle.partitions", shuffle_partitions)
@@ -189,7 +189,7 @@ def main():
     parser.add_argument("--max-files-per-trigger", type=int, default=1)
     args = parser.parse_args()
     previous_handlers = {kind: signal.getsignal(kind) for kind in (signal.SIGINT, signal.SIGTERM)}
-    spark = spark_session("Project 5 streaming", args.master)
+    spark = spark_session("Predictive Maintenance streaming", args.master)
     query = None
     shutdown_requested = False
 

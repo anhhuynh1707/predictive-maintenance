@@ -45,7 +45,7 @@ def acknowledge_in_dashboard(store, alert):
 def verify(args):
     policy, policy_hash = load_frozen_policy(args.policy)
     model_root = args.model_root / policy["model_version"]
-    spark = spark_session("Project5 frozen HDFS scoring verification", shuffle_partitions=4)
+    spark = spark_session("Predictive Maintenance frozen HDFS scoring verification", shuffle_partitions=4)
     spark.sparkContext.setLogLevel("WARN")
     query = None
     try:

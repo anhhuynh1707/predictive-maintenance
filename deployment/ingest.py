@@ -100,7 +100,7 @@ def main() -> None:
     parser.add_argument("--master", default="local[2]")
     args = parser.parse_args()
     spark = (
-        SparkSession.builder.appName("Project5SnapshotIngestion")
+        SparkSession.builder.appName("PredictiveMaintenanceSnapshotIngestion")
         .master(args.master)
         .config("spark.sql.session.timeZone", "UTC")
         .config("spark.sql.shuffle.partitions", "4")

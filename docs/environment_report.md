@@ -31,7 +31,7 @@ The HDFS target is a loopback-only HDFS 3.5.0 NameNode and DataNode with replica
 python -m deployment.hdfs install --hadoop-home /path/to/unpacked/hadoop-3.5.0
 python -m deployment.hdfs start
 python -m deployment.hdfs status
-python -m deployment.smoke_test --storage hdfs://127.0.0.1:19000/project5
+python -m deployment.smoke_test --storage hdfs://127.0.0.1:19000/predictive-maintenance
 python -m deployment.hdfs stop
 ```
 

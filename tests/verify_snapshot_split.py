@@ -103,7 +103,7 @@ def main():
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     spark = (
-        SparkSession.builder.master("local[2]").appName("Project5SnapshotSplitVerification")
+        SparkSession.builder.master("local[2]").appName("PredictiveMaintenanceSnapshotSplitVerification")
         .config("spark.sql.shuffle.partitions", 4).getOrCreate()
     )
     spark.sparkContext.setLogLevel("WARN")

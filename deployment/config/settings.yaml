@@ -1,6 +1,6 @@
 spark:
   master: local[2]
-  app_name: project5-predictive-maintenance
+  app_name: predictive-maintenance
   shuffle_partitions: 4
   session_timezone: UTC
 
@@ -13,7 +13,7 @@ paths:
 
 storage:
   development_uri: artifacts/data
-  hdfs_uri: hdfs://127.0.0.1:19000/project5
+  hdfs_uri: hdfs://127.0.0.1:19000/predictive-maintenance
 
 dataset:
   kaggle_slug: shashanknecrothapa/machine-failure-predictions

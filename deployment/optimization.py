@@ -5,11 +5,11 @@ from __future__ import annotations
 import argparse
 from collections import Counter
 import json
-import os
 from pathlib import Path
 import statistics
 import time
 
+from deployment.environment import runtime_setting
 from deployment.standalone import read_local_json
 
 
@@ -25,7 +25,7 @@ def spark_session(name, master):
         builder = (
             builder.config("spark.driver.host", "127.0.0.1").config("spark.driver.bindAddress", "127.0.0.1")
             .config("spark.executor.memory", "512m").config("spark.executor.cores", "1")
-            .config("spark.cores.max", os.environ.get("PROJECT5_SPARK_CORES_MAX", "2"))
+            .config("spark.cores.max", runtime_setting("SPARK_CORES_MAX", "2"))
             .config("spark.scheduler.minRegisteredResourcesRatio", "1.0")
             .config("spark.scheduler.maxRegisteredResourcesWaitingTime", "20s")
         )
@@ -143,7 +143,7 @@ def trial(spark, rows: int, salts: int, partitions: int, salted: bool, group: st
 
 
 def run_skew(args) -> dict:
-    spark = spark_session("Project5-Offline-Skew", args.master)
+    spark = spark_session("Predictive-Maintenance-Offline-Skew", args.master)
     spark.conf.set("spark.sql.shuffle.partitions", str(args.partitions))
     spark.conf.set("spark.sql.autoBroadcastJoinThreshold", "-1")
     spark.conf.set("spark.sql.adaptive.enabled", "false")
@@ -193,7 +193,7 @@ def run_skew(args) -> dict:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--master", default=os.environ.get("PROJECT5_SPARK_MASTER", "local[2]"))
+    parser.add_argument("--master", default=runtime_setting("SPARK_MASTER", "local[2]"))
     parser.add_argument("--rows", type=int, default=120_000)
     parser.add_argument("--partitions", type=int, default=12)
     parser.add_argument("--salts", type=int, default=16)

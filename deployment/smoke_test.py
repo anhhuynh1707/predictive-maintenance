@@ -41,7 +41,7 @@ def verify(spark, storage_uri, keep_data=False):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--storage", help="Directory URI for the round trip, such as hdfs://127.0.0.1:19000/project5")
+    parser.add_argument("--storage", help="Directory URI for the round trip, such as hdfs://127.0.0.1:19000/predictive-maintenance")
     parser.add_argument("--master", default="local[2]")
     parser.add_argument("--keep-data", action="store_true", help="Keep the probe on a specified --storage URI")
     args = parser.parse_args()
@@ -49,7 +49,7 @@ def main():
         parser.error("--keep-data requires an explicit --storage URI")
 
     spark = (
-        SparkSession.builder.master(args.master).appName("project5-storage-smoke-test")
+        SparkSession.builder.master(args.master).appName("predictive-maintenance-storage-smoke-test")
         .config("spark.sql.session.timeZone", "UTC")
         .config("spark.sql.shuffle.partitions", "4")
         .config("spark.ui.enabled", "false")
@@ -59,7 +59,7 @@ def main():
         if args.storage:
             result = verify(spark, args.storage, args.keep_data)
         else:
-            with TemporaryDirectory(prefix="project5-spark-storage-") as directory:
+            with TemporaryDirectory(prefix="predictive-maintenance-spark-storage-") as directory:
                 result = verify(spark, Path(directory).resolve().as_uri())
         json.dump(result, sys.stdout, indent=2)
         print()

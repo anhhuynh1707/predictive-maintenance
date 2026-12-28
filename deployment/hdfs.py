@@ -52,7 +52,7 @@ def java_command(runtime, conf, main_class):
     java_home = os.environ.get("JAVA_HOME")
     java = str(Path(java_home) / "bin" / "java") if java_home else "java"
     classpath = os.pathsep.join((str(conf), str(runtime / "jars" / "*")))
-    return [java, "-Xmx384m", f"-Dproject5.hdfs.runtime={runtime}",
+    return [java, "-Xmx384m", f"-Dpredictive.maintenance.hdfs.runtime={runtime}",
             "-cp", classpath, main_class]
 
 
@@ -65,8 +65,8 @@ def managed_pid(runtime, name):
         ["ps", "-p", str(pid), "-o", "command="], capture_output=True,
         text=True, check=False,
     )
-    marker = f"-Dproject5.hdfs.runtime={runtime}"
-    if marker in result.stdout and DAEMONS[name] in result.stdout:
+    markers = (f"-Dpredictive.maintenance.hdfs.runtime={runtime}", f"-Dproject5.hdfs.runtime={runtime}")
+    if DAEMONS[name] in result.stdout and any(marker in result.stdout for marker in markers):
         return pid
     return None
 

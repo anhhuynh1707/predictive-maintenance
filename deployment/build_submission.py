@@ -1,4 +1,4 @@
-"""Package a verified Project 5 submission without raw data or local state."""
+"""Package a verified Predictive Maintenance submission without raw data or local state."""
 
 from __future__ import annotations
 
@@ -10,7 +10,8 @@ from tempfile import NamedTemporaryFile
 from zipfile import ZIP_DEFLATED, ZipFile
 
 
-NOTEBOOK = Path("project5_predictive_maintenance.ipynb")
+NOTEBOOK = Path("predictive_maintenance.ipynb")
+ARCHIVE_ROOT = Path("predictive-maintenance")
 REPORT = Path("report.pdf")
 REQUIRED_MODULES = (
     "ingest", "data_quality", "storage", "features", "splitting", "train",
@@ -148,7 +149,7 @@ def build_submission(
     try:
         with ZipFile(staged, "w", compression=ZIP_DEFLATED) as archive:
             for relative, source in sorted(files.items()):
-                archive.write(source, arcname=(Path("project5") / relative).as_posix())
+                archive.write(source, arcname=(ARCHIVE_ROOT / relative).as_posix())
         with ZipFile(staged) as archive:
             invalid = archive.testzip()
             if invalid is not None:
@@ -162,7 +163,7 @@ def build_submission(
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--notebook", type=Path, default=NOTEBOOK)
-    parser.add_argument("--output", type=Path, default=Path("submission/project5_submission.zip"))
+    parser.add_argument("--output", type=Path, default=Path("submission/predictive-maintenance.zip"))
     parser.add_argument("--model-bundle", type=Path)
     parser.add_argument("--evidence", action="append", type=Path, default=[])
     args = parser.parse_args()

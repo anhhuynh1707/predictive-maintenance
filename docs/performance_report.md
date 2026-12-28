@@ -18,15 +18,15 @@ The publisher records file visibility immediately after Hadoop's successful atom
 Use the project Python environment, JDK 17, and the running HDFS service. Use the model version stored in the released alert policy. If starting from the archive, generate the held-out feature rows using the [operator runbook](../deployment/README.md) and pass `runtime/demo-prep/splits/test` as the source. The recorded run used the original `artifacts/splits/test` path shown below.
 
 ```bash
-project5_version=assigned-v4-gradient-boosted-trees-weighted
+model_version=assigned-v4-gradient-boosted-trees-weighted
 python -m deployment.standalone --workers 2 --rpc-port 17167 --ui-port 18160 \
   --logs artifacts/benchmarks/standalone -- \
   python -m deployment.benchmark \
   --source artifacts/splits/test \
-  --model "artifacts/models/$project5_version/pipeline" \
-  --manifest "artifacts/models/$project5_version/manifest.json" \
+  --model "artifacts/models/$model_version/pipeline" \
+  --manifest "artifacts/models/$model_version/manifest.json" \
   --threshold artifacts/evaluation/threshold.json \
-  --storage-root hdfs://127.0.0.1:19000/project5/benchmarks \
+  --storage-root hdfs://127.0.0.1:19000/predictive-maintenance/benchmarks \
   --records 96 --rows-per-file 12 --interval-seconds 0.15 --repetitions 2
 ```
 

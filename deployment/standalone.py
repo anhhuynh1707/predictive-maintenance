@@ -75,7 +75,9 @@ def run_cluster(args: argparse.Namespace) -> int:
         "SPARK_LOCAL_IP": HOST,
         "SPARK_DAEMON_MEMORY": "256m",
         "SPARK_MASTER": master_url,
+        "PREDICTIVE_MAINTENANCE_SPARK_MASTER": master_url,
         "PROJECT5_SPARK_MASTER": master_url,
+        "PREDICTIVE_MAINTENANCE_SPARK_CORES_MAX": str(args.workers),
         "PROJECT5_SPARK_CORES_MAX": str(args.workers),
         "PYSPARK_PYTHON": args.python,
     })

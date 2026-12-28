@@ -4,20 +4,22 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 from pathlib import Path
 import time
 
 from pyspark.sql import SparkSession, functions as F
 
+from deployment.environment import runtime_setting
 from deployment.standalone import read_local_json
 
 
 def verify_cluster(uri: str, expected_executors: int) -> dict:
-    master = os.environ["PROJECT5_SPARK_MASTER"]
+    master = runtime_setting("SPARK_MASTER")
+    if not master:
+        raise SystemExit("Set PREDICTIVE_MAINTENANCE_SPARK_MASTER to the standalone Spark master URI.")
     rows = 240_000
     spark = (
-        SparkSession.builder.master(master).appName("Project5-HDFS-Executor-Probe")
+        SparkSession.builder.master(master).appName("Predictive-Maintenance-HDFS-Executor-Probe")
         .config("spark.driver.host", "127.0.0.1").config("spark.driver.bindAddress", "127.0.0.1")
         .config("spark.driver.memory", "768m").config("spark.executor.memory", "512m")
         .config("spark.executor.cores", "1").config("spark.cores.max", str(expected_executors))

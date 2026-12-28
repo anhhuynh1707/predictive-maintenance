@@ -18,12 +18,14 @@ def unpack(archive_path, destination):
         assert archive.testzip() is None
         paths = [PurePosixPath(name) for name in archive.namelist()]
         assert len(set(paths)) == len(paths)
+        roots = {path.parts[0] for path in paths}
+        assert roots in ({"predictive-maintenance"}, {"project5"})
         for path in paths:
-            assert not path.is_absolute() and path.parts[0] == "project5" and ".." not in path.parts
+            assert not path.is_absolute() and len(path.parts) >= 2 and ".." not in path.parts
             assert path.parts[1] not in {"data", "runtime", "checkpoints"}
             assert not set(path.parts) & {"kaggle.json", ".env", ".git"}
         archive.extractall(destination)
-    return destination / "project5"
+    return destination / roots.pop()
 
 
 def wait_for(predicate, service, log, timeout):

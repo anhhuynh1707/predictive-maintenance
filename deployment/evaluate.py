@@ -410,7 +410,7 @@ def main() -> None:
     else:
         from deployment.stream import spark_session
 
-        spark = spark_session("Project 5 model evaluation", args.master, shuffle_partitions=4)
+        spark = spark_session("Predictive Maintenance model evaluation", args.master, shuffle_partitions=4)
         spark.sparkContext.setLogLevel("WARN")
         try:
             if args.action == "freeze-spark":

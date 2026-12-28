@@ -1,4 +1,4 @@
-# Project 5 management report
+# Predictive Maintenance management report
 
 **Project complete and approved for submission.** The PySpark application classifies sensor snapshots and sends above-threshold scores to a maintenance inbox. All nine mandatory acceptance gates passed. The submission deadline is January 10, 2027. [Independent QA report](QA_REPORT.md)
 
@@ -49,7 +49,7 @@ Both executors completed scoring tasks. All eight replay runs used the same froz
 | `phase6_benchmark_optimization` | Executed eight HDFS replays, recorded executor participation, and compared offline skew strategies. | PASS |
 | `phase7_packaging_submission` | Delivered the executed Jupyter notebook, five-page PDF report, operator runbook, and portable archive builder. | PASS |
 | `independent_testing_qa` | Audited all nine gates, including an independent fresh-kernel run, unpacked model reload, HDFS restart and graceful shutdown. | PASS |
-| `project5_manager` | Integrated the phase branches, verified the full HDFS replay, and audited the published payload against the QA candidate. | PASS |
+| `project_manager` | Integrated the phase branches, verified the full HDFS replay, and audited the published payload against the QA candidate. | PASS |
 
 The 13 regression tests passed. The independent unpacked CLI produced 96 scores and five alerts, then exited with status 0 on SIGINT. The independent 1,500-row recovery exercise reproduced the exact probabilities and preserved the operator acknowledgement. All seven notebook code cells reran and reproduced the selected model, frozen threshold and all five confusion matrices. No P0, P1 or P2 defects remain open. [Test results](TEST_RESULTS.md)
 
@@ -59,11 +59,11 @@ The project has its own local Git repository. `main` integrates the eight phase 
 
 | Location | Contents |
 | --- | --- |
-| `project5_predictive_maintenance.ipynb`, `submission/executed.ipynb` | Source notebook and its verified executed copy. The archive includes the executed copy under the submission name. |
+| `predictive_maintenance.ipynb`, `submission/predictive_maintenance_executed.ipynb` | Source notebook and its verified executed copy. The archive includes the executed copy under the submission name. |
 | `report.pdf` | Technical report on data, features, model selection, evaluation, streaming, and optimization. |
 | `deployment/`, `requirements.txt`, `README.md` | Spark jobs, configuration, pinned environment, setup instructions and operator guide. |
 | `visualizations/` | Dataset, model, threshold and performance figures, plus the dashboard. |
 | `tests/`, `docs/`, `artifacts/` | Tests, phase documentation, and measured evidence. The release includes the selected model and policy. |
-| `submission/project5_submission.zip` | Complete submission archive with the executed notebook, report, deployment package, visualizations, selected model and QA evidence. |
+| `submission/predictive-maintenance.zip` | Complete submission archive with the executed notebook, report, deployment package, visualizations, selected model and QA evidence. |
 
 The source CSV is acquired from Kaggle using the verified download and checksum in the README. The package excludes source data, account credentials and transient runtime state. The verified environment was local Jupyter on Apple Silicon. Hosted Colab and multi-host deployment were outside the executed QA environment. [Setup and reproduction](../README.md)

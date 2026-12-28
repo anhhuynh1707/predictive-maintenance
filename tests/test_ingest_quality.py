@@ -14,7 +14,7 @@ from deployment.storage import quarantine_uri, read_clean
 def spark():
     session = (
         SparkSession.builder.master("local[2]")
-        .appName("project5-ingestion-tests")
+        .appName("predictive-maintenance-ingestion-tests")
         .config("spark.sql.shuffle.partitions", "2")
         .config("spark.ui.enabled", "false")
         .getOrCreate()

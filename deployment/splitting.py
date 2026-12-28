@@ -149,7 +149,7 @@ def main() -> None:
     args = parser.parse_args()
 
     spark = (
-        SparkSession.builder.master(args.master).appName("Project5SnapshotSplitting")
+        SparkSession.builder.master(args.master).appName("PredictiveMaintenanceSnapshotSplitting")
         .config("spark.sql.shuffle.partitions", 4).config("spark.sql.session.timeZone", "UTC")
         .getOrCreate()
     )

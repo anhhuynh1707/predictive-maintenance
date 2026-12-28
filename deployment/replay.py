@@ -126,7 +126,7 @@ def main():
     parser.add_argument("--interval-seconds", type=float, default=0.2)
     parser.add_argument("--limit", type=int)
     args = parser.parse_args()
-    spark = spark_session("Project 5 replay", args.master)
+    spark = spark_session("Predictive Maintenance replay", args.master)
     try:
         _, input_schema = load_manifest(args.manifest)
         result = replay_records(

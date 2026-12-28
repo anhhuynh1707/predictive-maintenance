@@ -1,4 +1,4 @@
-# Project 5 · Predictive maintenance with PySpark
+# Predictive Maintenance with PySpark
 
 This project uses the lecturer-assigned [Machine Failure Predictions dataset](https://www.kaggle.com/datasets/shashanknecrothapa/machine-failure-predictions). A Spark ML pipeline scores sensor records in batch and in a checkpointed Structured Streaming application. The operator view presents scores, threshold crossings, and alert acknowledgements.
 
@@ -29,9 +29,9 @@ Use the verified CSV path in `paths.raw_csv` in `deployment/config/settings.yaml
 
 ## Run the notebook
 
-Open `project5_predictive_maintenance.ipynb` from the project directory in JupyterLab and select the project Python environment. Run the notebook from a fresh kernel. The notebook uses project-relative paths by default. In Colab, put the extracted project and CSV in the runtime working directory, install the same dependencies, and start with the local-storage configuration. Any HDFS run requires a reachable HDFS service.
+Open `predictive_maintenance.ipynb` from the project directory in JupyterLab and select the project Python environment. Run the notebook from a fresh kernel. The notebook uses project-relative paths by default. In Colab, put the extracted project and CSV in the runtime working directory, install the same dependencies, and start with the local-storage configuration. Any HDFS run requires a reachable HDFS service.
 
-The notebook writes each reproduction to a fresh directory under `artifacts/notebook/`. To use HDFS for ingestion, replay, and checkpoint storage, set `PROJECT5_STORAGE_URI` to a reachable HDFS project URI before starting the kernel. `PROJECT5_SPARK_MASTER` can override the Spark master. Follow the [environment guide](docs/environment_report.md) to start and verify the HDFS service first.
+The notebook writes each reproduction to a fresh directory under `artifacts/notebook/`. To use HDFS for ingestion, replay, and checkpoint storage, set `PREDICTIVE_MAINTENANCE_STORAGE_URI` to a reachable HDFS project URI before starting the kernel. `PREDICTIVE_MAINTENANCE_SPARK_MASTER` can override the Spark master. Follow the [environment guide](docs/environment_report.md) to start and verify the HDFS service first.
 
 The executed notebook, PDF report, and evaluation and performance figures document the submitted run. Keep them with the project files so the notebook can import the shared application modules. See the [deployment runbook](deployment/README.md) for stream operation, recovery, and rollback.
 
@@ -40,9 +40,9 @@ The executed notebook, PDF report, and evaluation and performance figures docume
 Run the notebook and generate the PDF and charts before packaging. `--notebook` points to an executed copy if the tracked notebook has its outputs cleared. The report generator reads the recorded release evidence, including the HDFS and repeated benchmark experiments.
 
 ```bash
-python -m nbconvert --to notebook --execute --ExecutePreprocessor.timeout=900 --output-dir=submission --output=executed.ipynb project5_predictive_maintenance.ipynb
+python -m nbconvert --to notebook --execute --ExecutePreprocessor.timeout=900 --output-dir=submission --output=predictive_maintenance_executed.ipynb predictive_maintenance.ipynb
 python -m deployment.build_report
-python -m deployment.build_submission --notebook submission/executed.ipynb \
+python -m deployment.build_submission --notebook submission/predictive_maintenance_executed.ipynb \
   --model-bundle artifacts/models/assigned-v4-gradient-boosted-trees-weighted \
   --evidence artifacts/evaluation/threshold.json \
   --evidence artifacts/evaluation/evaluation.json \
@@ -54,7 +54,7 @@ python -m deployment.build_submission --notebook submission/executed.ipynb \
   --evidence artifacts/verification/independent_release_audit.json \
   --evidence artifacts/benchmarks/streaming.json \
   --evidence artifacts/benchmarks/skew.json
-python -m zipfile --test submission/project5_submission.zip
+python -m zipfile --test submission/predictive-maintenance.zip
 ```
 
 The builder requires the executed notebook, final report, pinned requirements, deployment modules and configuration, dashboard, and required figures. It includes source code and documentation. Use `--model-bundle` to include the selected model and its manifest from `artifacts/models/`. When the archive omits fitted weights, recreate them by running the provided training and evaluation workflow against the assigned CSV. Use `--evidence` for individual generated summaries referenced by the report.

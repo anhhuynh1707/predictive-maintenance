@@ -16,11 +16,11 @@ from deployment.stream import capture_progress, load_scoring_bundle, score_recor
 
 
 def main():
-    spark = spark_session("Project 5 synthetic stream verification", shuffle_partitions=2)
+    spark = spark_session("Predictive Maintenance synthetic stream verification", shuffle_partitions=2)
     spark.sparkContext.setLogLevel("WARN")
     query = None
     try:
-        with tempfile.TemporaryDirectory(prefix="project5-synthetic-stream-") as directory:
+        with tempfile.TemporaryDirectory(prefix="predictive-maintenance-synthetic-stream-") as directory:
             root = Path(directory)
             training = spark.createDataFrame(
                 [(-4.0, 0.0), (-3.0, 0.0), (-2.0, 0.0), (-1.0, 0.0),

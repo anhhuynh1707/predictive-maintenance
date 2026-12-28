@@ -86,7 +86,7 @@ def main():
     args = parser.parse_args()
     expected = read_original(args.raw)
     spark = (
-        SparkSession.builder.master("local[1]").appName("Project5IndependentAssignedDataQA")
+        SparkSession.builder.master("local[1]").appName("PredictiveMaintenanceIndependentAssignedDataQA")
         .config("spark.sql.shuffle.partitions", "2").getOrCreate()
     )
     spark.sparkContext.setLogLevel("WARN")

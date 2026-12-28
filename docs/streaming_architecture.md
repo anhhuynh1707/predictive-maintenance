@@ -11,8 +11,8 @@ python -m deployment.stream \
   --model artifacts/models/assigned-v4-gradient-boosted-trees-weighted/pipeline \
   --manifest artifacts/models/assigned-v4-gradient-boosted-trees-weighted/manifest.json \
   --threshold artifacts/evaluation/threshold.json \
-  --input hdfs://127.0.0.1:19000/project5/demo/input \
-  --checkpoint hdfs://127.0.0.1:19000/project5/demo/checkpoint \
+  --input hdfs://127.0.0.1:19000/predictive-maintenance/demo/input \
+  --checkpoint hdfs://127.0.0.1:19000/predictive-maintenance/demo/checkpoint \
   --database runtime/demo/alerts.sqlite
 ```
 
@@ -22,7 +22,7 @@ After the scoring command prints its active query ID, replay a bounded number of
 python -m deployment.replay \
   --source runtime/demo-prep/splits/test \
   --manifest artifacts/models/assigned-v4-gradient-boosted-trees-weighted/manifest.json \
-  --input hdfs://127.0.0.1:19000/project5/demo/input \
+  --input hdfs://127.0.0.1:19000/predictive-maintenance/demo/input \
   --rows-per-file 8 --limit 48 --interval-seconds 0.5
 ```
 
@@ -58,7 +58,7 @@ Start the configured HDFS service and run from the project root with the same mo
 run_id=$(date -u +%Y%m%dT%H%M%SZ)
 PYTHONPATH=. python tests/verify_release_stream.py \
   --splits runtime/demo-prep/splits \
-  --hdfs-run "hdfs://127.0.0.1:19000/project5/verification/holdout-$run_id" \
+  --hdfs-run "hdfs://127.0.0.1:19000/predictive-maintenance/verification/holdout-$run_id" \
   --runtime "runtime/verification/holdout-$run_id" \
   --output "artifacts/verification/release_stream-$run_id.json"
 ```

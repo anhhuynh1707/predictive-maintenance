@@ -1,4 +1,4 @@
-"""Build the submission report from recorded Project 5 experiment evidence."""
+"""Build the submission report from recorded predictive maintenance experiment evidence."""
 
 from __future__ import annotations
 
@@ -83,7 +83,7 @@ def footer(canvas, document) -> None:
     canvas.line(52, 40, 560, 40)
     canvas.setFillColor(MUTED)
     canvas.setFont("Helvetica", 8)
-    canvas.drawString(52, 25, "PROJECT 5  /  SCALABLE AND DISTRIBUTED SYSTEMS")
+    canvas.drawString(52, 25, "PREDICTIVE MAINTENANCE  /  SCALABLE AND DISTRIBUTED SYSTEMS")
     canvas.drawRightString(560, 25, f"{document.page:02}")
     canvas.restoreState()
 
@@ -298,7 +298,7 @@ def build_report(root: Path, output: Path) -> None:
     output.parent.mkdir(parents=True, exist_ok=True)
     doc = SimpleDocTemplate(
         str(output), pagesize=(612, 792), leftMargin=52, rightMargin=52,
-        topMargin=49, bottomMargin=55, title="Project 5: Predictive Maintenance with PySpark",
+        topMargin=49, bottomMargin=55, title="Predictive Maintenance with PySpark",
         author="Scalable and Distributed Systems Project Team",
     )
     doc.build(story, onFirstPage=footer, onLaterPages=footer)

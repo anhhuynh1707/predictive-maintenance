@@ -245,7 +245,7 @@ def main() -> None:
     parser.add_argument("--candidates", nargs="+", choices=[item.candidate_id for item in CANDIDATES])
     parser.add_argument("--master", default="local[2]")
     args = parser.parse_args()
-    spark = spark_session("Project 5 snapshot training", args.master, shuffle_partitions=4)
+    spark = spark_session("Predictive Maintenance snapshot training", args.master, shuffle_partitions=4)
     spark.sparkContext.setLogLevel("WARN")
     try:
         result = train_models(

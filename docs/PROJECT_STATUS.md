@@ -1,4 +1,4 @@
-# Project 5 status
+# Predictive Maintenance status
 
 Submission deadline is January 10, 2027. Each phase moves from implementation to review using executed evidence. The release requires the nine acceptance gates in the project instructions.
 

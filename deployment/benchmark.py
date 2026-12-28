@@ -8,12 +8,12 @@ from dataclasses import asdict, dataclass
 from datetime import datetime
 import json
 import math
-import os
 from pathlib import Path
 import statistics
 import time
 from uuid import uuid4
 
+from deployment.environment import runtime_setting
 from deployment.alerts import AlertStore
 from deployment.optimization import executor_tasks, grouped_tasks, spark_session
 from deployment.replay import replay_records
@@ -212,7 +212,7 @@ def summarize(runs: list[dict]) -> dict:
 def benchmark(args):
     from pyspark.sql import functions as F
 
-    spark = spark_session("Project5-Streaming-Benchmark", args.master)
+    spark = spark_session("Predictive-Maintenance-Streaming-Benchmark", args.master)
     measured = None
     try:
         bundle = load_scoring_bundle(spark, args.model, args.manifest, args.threshold)
@@ -306,7 +306,7 @@ def main() -> None:
     parser.add_argument("--storage-root", default="artifacts/benchmarks/replay")
     parser.add_argument("--output-dir", type=Path, default=Path("artifacts/benchmarks"))
     parser.add_argument("--figure", type=Path, default=Path("visualizations/performance_comparison.png"))
-    parser.add_argument("--master", default=os.environ.get("PROJECT5_SPARK_MASTER", "local[2]"))
+    parser.add_argument("--master", default=runtime_setting("SPARK_MASTER", "local[2]"))
     parser.add_argument("--repetitions", type=int, default=2)
     parser.add_argument("--records", type=int, default=96)
     parser.add_argument("--rows-per-file", type=int, default=12)
