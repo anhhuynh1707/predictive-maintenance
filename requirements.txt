@@ -10,4 +10,3 @@ nbclient==0.10.2
 nbconvert==7.16.6
 nbformat==5.10.4
 pytest==8.3.5
-reportlab==4.4.1

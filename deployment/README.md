@@ -6,27 +6,41 @@ Use the pinned project environment and configure the storage URI, frozen model b
 
 ## Start and monitor
 
-These commands use the frozen release artifacts. After extracting the archive, obtain the source CSV and run both preparation commands to recreate the held-out inputs under a new `runtime/demo-prep/` path. The archived split manifest remains available under `artifacts/splits/` as evidence.
+From a fresh clone, follow the root README to prepare the environment and obtain the verified CSV. Train and evaluate in a new directory for each run; the following commands work without pre-trained models or generated artifacts.
 
 ```bash
 export SPARK_LOCAL_IP=127.0.0.1
-python -m deployment.ingest --source 'data/raw/machine failure.csv' --storage-uri runtime/demo-prep/data --artifacts-dir runtime/demo-prep/ingestion
-python -m deployment.splitting --clean runtime/demo-prep/data/clean --output runtime/demo-prep/splits
+RUN=runtime/demo-prep
+python -m deployment.ingest --source 'data/raw/machine failure.csv' --storage-uri "$RUN/data" --artifacts-dir "$RUN/ingestion"
+python -m deployment.splitting --clean "$RUN/data/clean" --output "$RUN/splits"
+python -m deployment.train --split-root "$RUN/splits" --artifacts "$RUN" --run-id assigned-v4
+python -m deployment.evaluate freeze-spark --development "$RUN/validation/assigned-v4" --policy "$RUN/evaluation/threshold.json"
+python -m deployment.evaluate test-spark --development "$RUN/validation/assigned-v4" --policy "$RUN/evaluation/threshold.json" --split-root "$RUN/splits" --model-root "$RUN/models" --output "$RUN/evaluation/evaluation.json" --predictions "$RUN/evaluation/test_predictions" --figures "$RUN/figures"
 ```
 
-Use a fresh demo directory for each new model and checkpoint. From the repository root, start scoring in the first terminal.
+In the first terminal, start the scorer using the model version selected during validation:
 
 ```bash
-MODEL=artifacts/models/assigned-v4-gradient-boosted-trees-weighted
-python -m deployment.stream --model "$MODEL/pipeline" --manifest "$MODEL/manifest.json" --threshold artifacts/evaluation/threshold.json --input runtime/demo/input --checkpoint runtime/demo/checkpoint --database runtime/demo/operator.sqlite
+RUN=runtime/demo-prep
+MODEL="$RUN/models/$(python -c 'import json,sys; print(json.load(open(sys.argv[1]))["model_version"])' "$RUN/evaluation/threshold.json")"
+python -m deployment.stream --model "$MODEL/pipeline" --manifest "$MODEL/manifest.json" --threshold "$RUN/evaluation/threshold.json" --input runtime/demo/input --checkpoint runtime/demo/checkpoint --database runtime/demo/operator.sqlite
 ```
 
-Publish 64 held-out records from the second terminal. Start the local dashboard from a third terminal and open [the operator inbox](http://127.0.0.1:8765).
+Publish 64 held-out records from a second terminal with the project environment activated:
 
 ```bash
-python -m deployment.replay --source runtime/demo-prep/splits/test --manifest artifacts/models/assigned-v4-gradient-boosted-trees-weighted/manifest.json --input runtime/demo/input --limit 64 --rows-per-file 8 --interval-seconds 0.5
+RUN=runtime/demo-prep
+MODEL="$RUN/models/$(python -c 'import json,sys; print(json.load(open(sys.argv[1]))["model_version"])' "$RUN/evaluation/threshold.json")"
+python -m deployment.replay --source "$RUN/splits/test" --manifest "$MODEL/manifest.json" --input runtime/demo/input --limit 64 --rows-per-file 8 --interval-seconds 0.5
+```
+
+Start the dashboard from a third terminal and open [the operator inbox](http://127.0.0.1:8765).
+
+```bash
 python -m deployment.monitoring --database runtime/demo/operator.sqlite
 ```
+
+Use a fresh input, checkpoint, and database directory for each new deployment.
 
 For HDFS, use the same HDFS input URI in both processes and use a separate HDFS checkpoint URI in the scorer. The SQLite database stays on the supervised driver. For Spark standalone use `--master spark://HOST:PORT` in the scorer; keep replay local when the scorer occupies the worker slots. Verify that fresh micro-batches appear in the operator view. Check input rate, processing rate, batch duration, delivery delay, and the latest alert status. The view reports simulated event time and processing time separately.
 
@@ -46,6 +60,33 @@ Review data-quality and monitoring summaries after each shift during rollout. In
 
 When technicians confirm failures and inspections, attach the verified outcome and timestamp to the original event ID. Compare the current model's observed recall, false-positive rate, and coverage on those newly labeled records. If performance degrades or the operating conditions change, train a candidate with labeled data available up to the fitting cutoff. Reserve a later labeled slice for validation and one for holdout. Compare the candidate with the current model using the same examples and operating budget. Freeze the candidate threshold from validation, verify serving parity and restart, and promote only after the project owner reviews the new holdout results and alert capacity. Preserve the old version and inbox for rollback.
 
-## Scope of the evidence
+## Distributed storage and Spark
 
-The final report records the actual storage read-back, deployed topology, replay results, and benchmark configuration. HDFS read-back and Spark worker execution are separate checks. A simulated event time can support a streaming demonstration, and delivery delay measures pipeline behavior. Genuine warning lead time requires observed failure times.
+For a local HDFS demonstration, install Java 17, Maven, and download/unpack Apache Hadoop 3.5.0. From the project root:
+
+```bash
+python -m deployment.hdfs install --hadoop-home /path/to/unpacked/hadoop-3.5.0
+python -m deployment.hdfs start
+python -m deployment.hdfs status
+python -m deployment.smoke_test --storage hdfs://127.0.0.1:19000/predictive-maintenance
+```
+
+Set `PREDICTIVE_MAINTENANCE_STORAGE_URI=hdfs://127.0.0.1:19000/predictive-maintenance` before launching JupyterLab to exercise HDFS ingestion and replay. To demonstrate worker participation, use the standalone launcher:
+
+```bash
+python -m deployment.standalone --workers 2 --logs runtime/standalone -- python -m deployment.cluster_probe --uri hdfs://127.0.0.1:19000/predictive-maintenance/probe --expected-executors 2 --output runtime/cluster_probe.json
+python -m deployment.hdfs stop
+```
+
+## Performance benchmarks
+
+After training, compare the baseline and tuned replay and measure the separate skew experiment:
+
+```bash
+RUN=runtime/demo-prep
+MODEL="$RUN/models/$(python -c 'import json,sys; print(json.load(open(sys.argv[1]))["model_version"])' "$RUN/evaluation/threshold.json")"
+python -m deployment.benchmark --source "$RUN/splits/test" --model "$MODEL/pipeline" --manifest "$MODEL/manifest.json" --threshold "$RUN/evaluation/threshold.json" --storage-root "$RUN/benchmark-replay" --output-dir "$RUN/benchmarks" --figure "$RUN/figures/performance_comparison.png"
+python -m deployment.optimization --output "$RUN/benchmarks/skew.json"
+```
+
+HDFS read-back and Spark worker execution are separate checks. A simulated event time can support a streaming demonstration, and delivery delay measures pipeline behavior. Genuine warning lead time requires observed failure times.
