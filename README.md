@@ -1,8 +1,10 @@
 # Predictive Maintenance with PySpark
 
-This project uses the lecturer-assigned [Machine Failure Predictions dataset](https://www.kaggle.com/datasets/shashanknecrothapa/machine-failure-predictions). A Spark ML pipeline scores sensor records in batch and in a checkpointed Structured Streaming application. The operator view presents scores, threshold crossings, and alert acknowledgements.
+This project uses the lecturer-assigned [Machine Failure Predictions dataset](https://www.kaggle.com/datasets/shashanknecrothapa/machine-failure-predictions). A Spark ML pipeline scores sensor records in batch and in a checkpointed Structured Streaming application. The operator view presents failure scores, alert cutoff crossings, and alert acknowledgements. The dataset contains same-row failure labels: replay event time is simulated, and software delivery latency is not advance-warning lead time.
 
 ## Prepare the environment
+
+See the [team run guide](RUN_GUIDE.md) for a step-by-step setup and experiment walkthrough.
 
 Use Python 3.11 and JDK 17. On Apple Silicon, prefer native ARM64 builds. Clone the repository and run commands from its root directory and set `JAVA_HOME` to the JDK location if your shell does not discover it.
 
@@ -15,7 +17,7 @@ python -m pip install -r requirements.txt
 java -version
 python -m pip check
 export SPARK_LOCAL_IP=127.0.0.1
-python -m pytest -q
+python -m pytest -q tests
 ```
 
 Download the assigned Kaggle archive and extract `machine failure.csv`. The release was designed around Kaggle version 4. A successful checksum check identifies the exact data file even if the latest Kaggle version changes.
@@ -44,11 +46,51 @@ Start JupyterLab:
 python -m jupyterlab
 ```
 
-Run all seven code cells to reproduce ingestion, feature engineering, model selection, evaluation, and a bounded streaming demonstration. Results and fitted models are generated locally; no pre-existing model or artifact files are required. The dataset contains snapshot labels, so the replay demonstrates risk scoring and software delivery latency rather than verified advance warning time.
+Run all code cells to reproduce ingestion, feature engineering, baseline model selection, historical holdout evaluation, a frozen-cutoff workload audit, and a bounded streaming demonstration. Results and fitted models are generated locally; no pre-existing model or artifact files are required. The dataset contains snapshot labels, so the replay demonstrates risk scoring and software delivery latency rather than verified advance warning time.
 
 ## Run the live application and benchmarks
 
 Follow the [deployment runbook](deployment/README.md) to train the model, run continuous scoring and replay, open the operator dashboard, and reproduce the distributed-storage and performance experiments.
+
+## Additional reproducibility experiments
+
+Run these from the project directory after creating the baseline artifacts with the notebook or [deployment runbook](deployment/README.md). Set `RUN` to the completed run directory (for example, `runtime/demo-prep` or the generated `artifacts/notebook/<run-id>` path); experiment output directories must be new. The commands generate local evidence and do not change or promote the released baseline.
+
+```bash
+RUN=runtime/demo-prep
+OUT="runtime/improvement/reproduce-$(date +%Y%m%d-%H%M%S)"
+
+# Audit validation and historical holdout at the reproduced run's frozen cutoff.
+python -m deployment.workload --artifacts "$RUN" --allow-reproduced-policy --output "$OUT/workload"
+
+# Development-only comparisons (never tune on the historical holdout).
+python -m deployment.feature_ablation --split-root "$RUN/splits" --output "$OUT/ablation"
+python -m deployment.imbalance_experiment --plan-only --split-root "$RUN/splits" --output "$OUT/imbalance-plan"
+python -m deployment.imbalance_experiment --split-root "$RUN/splits" --output "$OUT/imbalance"
+
+# Matched local Spark / scikit-learn timing with shared train-fitted features.
+python -m pip install -r requirements-benchmark.txt
+python -m deployment.engine_comparison prepare --split-root "$RUN/splits" --fixture-root "$OUT/fixtures"
+python -m deployment.engine_comparison run --fixture-root "$OUT/fixtures" --output "$OUT/benchmark" --sizes 10000 100000 --threads 2 --repetitions 3 --warm-runs 1
+```
+
+The workload audit reports average precision, alert workload, missed failures, false-positive rates and conditional uncertainty separately for the validation and historical holdout cohorts. Feature ablation and class-imbalance results are exploratory development comparisons, not independent new holdout claims. The benchmark fixtures and development experiments verify the assigned CSV, released split/fold digest, and the original input values before proceeding. The imbalance plan-only option audits exact fold memberships and resampling counts offline; it does not fit models. The 100,000-row replicated fixture is a systems workload, not newly labeled evidence. Benchmark results are valid only when both engines complete on the matched fixtures.
+
+For the original fixed-model recovery experiment, supply the original release artifacts or a reproduced bundle that matches its frozen model, cutoff and historical scores. The offline preflight verifies all historical holdout source rows and reference scores against the pinned historical release, but does not execute the model. The full experiment additionally checks the fitted pipeline against all historical reference scores and alert decisions before replay. It compares uninterrupted replay with a controlled query stop/restart (retained checkpoint, same producer/driver and SQLite inbox); it does not establish abrupt driver-failure recovery.
+
+```bash
+# Optional: only when the exact historical release policy and reference scores are available.
+MODEL="$RUN/models/assigned-v4-gradient-boosted-trees-weighted"
+python -m deployment.recovery_experiment --verify-inputs-only \
+  --source "$RUN/splits/test" --reference "$RUN/evaluation/test_predictions" \
+  --threshold "$RUN/evaluation/threshold.json" --output "$OUT/recovery-preflight"
+python -m deployment.recovery_experiment \
+  --source "$RUN/splits/test" --reference "$RUN/evaluation/test_predictions" \
+  --model "$MODEL/pipeline" --manifest "$MODEL/manifest.json" \
+  --threshold "$RUN/evaluation/threshold.json" --output "$OUT/recovery"
+```
+
+A conventional local Spark environment must permit its Java gateway and localhost service sockets. Use `--help` on any module for options. If an experiment fails to complete, do not report its partial results as a successful comparison.
 
 ## Source layout
 
@@ -60,3 +102,4 @@ Follow the [deployment runbook](deployment/README.md) to train the model, run co
 | `visualizations/dashboard/` | Operator dashboard HTML, CSS, and JavaScript |
 | `tests/` | Automated tests and reproducibility checks |
 | `requirements.txt` | Pinned Python dependencies |
+| `requirements-benchmark.txt` | Optional dependencies for the local engine comparison |

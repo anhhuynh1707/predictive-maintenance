@@ -42,9 +42,17 @@ python -m deployment.monitoring --database runtime/demo/operator.sqlite
 
 Use a fresh input, checkpoint, and database directory for each new deployment.
 
-For HDFS, use the same HDFS input URI in both processes and use a separate HDFS checkpoint URI in the scorer. The SQLite database stays on the supervised driver. For Spark standalone use `--master spark://HOST:PORT` in the scorer; keep replay local when the scorer occupies the worker slots. Verify that fresh micro-batches appear in the operator view. Check input rate, processing rate, batch duration, delivery delay, and the latest alert status. The view reports simulated event time and processing time separately.
+For HDFS, use the same HDFS input URI in both processes and use a separate HDFS checkpoint URI in the scorer. The SQLite database stays on the supervised driver. For Spark standalone use `--master spark://HOST:PORT` in the scorer; keep replay local when the scorer occupies the worker slots. Verify that fresh micro-batches appear in the operator view. Check input rate, processing rate, batch duration, recent p95 delivery latency, and alert status.
 
-Inspect alerts by event ID and model version. Compare the score to the frozen threshold and inspect the relevant equipment or sensor record. Record an acknowledgement after triage. An acknowledgement tracks operator action and does not change the underlying risk score.
+### Reading the operator dashboard
+
+- **Failure score** (stored as `probability`): a bounded model score from 0 to 1 for the sensor snapshot’s same-row failure label. It is not a calibrated probability of a future failure.
+- **Alert cutoff** (stored as `threshold`): the frozen, validation-selected threshold for that model version. An alert is opened when the failure score is greater than or equal to the cutoff, using full precision. The chart legend shows the most recent model's cutoff and the table shows each alert's cutoff; displayed values are rounded to six decimal places (full values are available on hover).
+- **Replay event time** (stored as `event_time`): simulated in UTC; in the assigned dataset replay, this defaults to the producer timestamp when no source event time is present. It is not an actual recorded sensor timestamp. **Processed at** is the scorer's per-event write timestamp in UTC; the chart is ordered by this processing time.
+- **Detection latency**: the time from replay publication to per-event detection/processing. **Recent p95 delivery latency** is the dashboard's end-to-end metric, specifically the 95th-percentile elapsed time from the producer's payload publication timestamp to the SQLite batch commit marker, across up to the latest 80 predictions. The payload timestamp precedes file publication completion; the commit marker is written immediately before transaction commit.
+- **Warning lead time**: how long an actionable alert precedes a verified physical failure. The assigned snapshot dataset has no actual failure or sensor times, so no warning lead time can be measured.
+
+Inspect alerts by event ID and model version. Compare each failure score to its alert cutoff and review the sensor record. Record an acknowledgement after triage. An acknowledgement records operator action without changing the failure score.
 
 ## Stop and recover
 
@@ -89,4 +97,4 @@ python -m deployment.benchmark --source "$RUN/splits/test" --model "$MODEL/pipel
 python -m deployment.optimization --output "$RUN/benchmarks/skew.json"
 ```
 
-HDFS read-back and Spark worker execution are separate checks. A simulated event time can support a streaming demonstration, and delivery delay measures pipeline behavior. Genuine warning lead time requires observed failure times.
+HDFS read-back and Spark worker execution are separate checks. Replay event time is simulated for this dataset; delivery latency measures software pipeline behavior. Genuine warning lead time requires observed sensor and physical failure times.

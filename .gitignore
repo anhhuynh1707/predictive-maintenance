@@ -15,12 +15,9 @@ presentation/
 report/
 kaggle.json
 # Local documents, generated outputs, and submission tooling
-RUN_GUIDE.md
 docs/
 report.pdf
-visualizations/*.png
 deployment/build_report.py
 deployment/build_submission.py
 tests/verify_packaged_cli_qa.py
 tests/verify_release_evidence_qa.py
-

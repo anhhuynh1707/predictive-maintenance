@@ -17,18 +17,20 @@
       <article><h2>Scored events</h2><p id="total-events">—</p></article>
       <article><h2>Open alerts</h2><p id="open-alerts" class="warn">—</p></article>
       <article><h2>Processing rate</h2><p id="processing-rate">—</p></article>
-      <article><h2>Recent p95 latency</h2><p id="latency">—</p></article>
+      <article><h2>Recent p95 delivery latency</h2><p id="latency">—</p></article>
     </section>
     <section class="panel trend">
-      <div class="panel-heading"><h2>Recent failure risk</h2><p id="batch-summary">Waiting for a scored batch</p></div>
-      <canvas id="risk-chart" role="img" aria-label="Recent failure probabilities and alert thresholds"></canvas>
-      <div class="legend"><span class="score-key">Failure probability</span><span class="threshold-key">Alert threshold</span><span>Scores shown in processing order</span></div>
+      <div class="panel-heading"><h2>Recent failure scores</h2><p id="batch-summary">Waiting for a scored batch</p></div>
+      <p class="context">The failure score (0–1) ranks a sensor snapshot for its same-row failure label, not a calibrated probability of future failure. An alert is raised when the score meets or exceeds the model’s alert cutoff.</p>
+      <canvas id="risk-chart" role="img" aria-label="Recent failure scores and alert cutoffs, in processing-time order (UTC)"></canvas>
+      <div class="legend"><span class="score-key">Failure score</span><span class="threshold-key" id="alert-cutoff">Alert cutoff</span><span>Processing time (UTC)</span></div>
     </section>
     <section class="panel">
       <div class="panel-heading"><h2>Maintenance inbox</h2><p>Times shown in UTC</p></div>
+      <p class="context">Replay event time is simulated because the assigned dataset has no sensor timestamps. Processed at is the scorer’s per-event write time. Detection latency is the elapsed time to processing; recent p95 delivery latency measures the time from the replay producer’s publication timestamp to the sink’s batch commit marker for the latest 80 scored events. Warning lead time before a physical failure is not available for this dataset.</p>
       <div class="table-wrap">
         <table>
-          <thead><tr><th>Event</th><th>Event time</th><th>Processed at</th><th>Risk</th><th>Threshold</th><th>Model</th><th>Status</th><th>Action</th></tr></thead>
+          <thead><tr><th>Event</th><th>Replay event time</th><th>Processed at</th><th>Failure score</th><th>Alert cutoff</th><th>Model</th><th>Status</th><th>Action</th></tr></thead>
           <tbody id="alerts"><tr><td colspan="8">Waiting for the stream</td></tr></tbody>
         </table>
       </div>

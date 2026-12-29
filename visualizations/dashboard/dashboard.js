@@ -37,10 +37,10 @@ function drawChart() {
     context.lineTo(right, row);
     context.stroke();
     context.fillStyle = '#526562';
-    context.fillText(`${value * 100}%`, 0, row + 4);
+    context.fillText(value.toFixed(2), 0, row + 4);
   });
   if (recentScores.length === 0) {
-    context.fillText('Scores appear after Spark processes a replay file.', left + 12, top + 22);
+    context.fillText('Failure scores appear after Spark processes a replay file.', left + 12, top + 22);
     return;
   }
   const plot = (field, color, dash) => {
@@ -80,15 +80,19 @@ function renderAlerts(alerts) {
   if (alerts.length === 0) {
     const cell = table.insertRow().insertCell();
     cell.colSpan = 8;
-    cell.textContent = 'No events have crossed the threshold.';
+    cell.textContent = 'No events have met or exceeded the alert cutoff.';
   }
   for (const alert of alerts) {
     const row = table.insertRow();
     const values = [
       alert.event_id, utc.format(new Date(alert.event_time)), utc.format(new Date(alert.processing_time)),
-      alert.probability.toFixed(3), alert.threshold.toFixed(3), alert.model_version, alert.alert_status,
+      alert.probability.toFixed(6), alert.threshold.toFixed(6), alert.model_version, alert.alert_status,
     ];
     for (const value of values) row.insertCell().textContent = value;
+    row.cells[1].title = alert.event_time;
+    row.cells[2].title = alert.processing_time;
+    row.cells[3].title = String(alert.probability);
+    row.cells[4].title = String(alert.threshold);
     row.cells[6].dataset.status = alert.alert_status;
     const action = row.insertCell();
     if (alert.alert_status === 'open') {
@@ -138,6 +142,12 @@ async function refresh() {
       get('batch-summary').textContent = `Batch ${batch.batchId} · ${metric(batch.inputRowsPerSecond, 'rows/s in')} · ${metric(batch.batchDuration, 'ms')}`;
     }
     recentScores = snapshot.predictions.reverse();
+    const latestScore = recentScores.at(-1);
+    const cutoff = get('alert-cutoff');
+    cutoff.textContent = latestScore
+      ? `Alert cutoff (latest model): ${latestScore.threshold.toFixed(6)}`
+      : 'Alert cutoff';
+    cutoff.title = latestScore ? `${latestScore.model_version}: ${latestScore.threshold}` : '';
     drawChart();
     renderAlerts(snapshot.alerts);
   } catch {

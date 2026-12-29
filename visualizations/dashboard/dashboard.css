@@ -27,6 +27,7 @@ main { display: grid; gap: 20px; }
 .warn { color: var(--threshold); }
 .panel-heading h2 { font-size: 1.08rem; }
 .panel-heading p, .legend { font-size: .8rem; color: var(--muted); }
+.context { color: var(--muted); font-size: .86rem; line-height: 1.5; margin-top: 10px; max-width: 105ch; }
 .trend canvas { width: 100%; height: 230px; display: block; margin-top: 10px; }
 .legend { display: flex; flex-wrap: wrap; gap: 8px 16px; }
 .legend span::before { content: ""; display: inline-block; vertical-align: middle; margin-right: 6px; }

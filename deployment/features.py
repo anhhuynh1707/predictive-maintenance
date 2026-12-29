@@ -32,15 +32,25 @@ FROM __THIS__
 """
 
 
+FEATURE_SETS = {
+    "raw": (),
+    **{f"raw_plus_{name}": (name,) for name in DERIVED_INPUTS},
+    "engineered": DERIVED_INPUTS,
+}
+
+
+def selected_numeric_inputs(feature_set="raw"):
+    """Approved numeric fields in vector order, including only the selected derived fields."""
+    if feature_set not in FEATURE_SETS:
+        raise ValueError(f"Unknown feature_set {feature_set!r}; choose from {tuple(FEATURE_SETS)}")
+    return (*FEATURE_INPUTS[1:], *FEATURE_SETS[feature_set])
+
+
 def feature_stages(feature_set="raw", *, scale=False):
     """Return fresh Spark stages to fit within a training fold and persist with its model."""
-    if feature_set not in {"raw", "engineered"}:
-        raise ValueError("feature_set must be 'raw' or 'engineered'")
-
-    numeric_inputs = list(FEATURE_INPUTS[1:])
+    numeric_inputs = list(selected_numeric_inputs(feature_set))
     stages = []
-    if feature_set == "engineered":
-        numeric_inputs.extend(DERIVED_INPUTS)
+    if FEATURE_SETS[feature_set]:
         stages.append(SQLTransformer(statement=ENGINEERING_SQL))
 
     imputed = [f"{name}_imputed" for name in numeric_inputs]
