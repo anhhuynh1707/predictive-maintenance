@@ -12,7 +12,7 @@ Use either a local Python environment (recommended for the live dashboard, HDFS 
 
 Install these prerequisites from the official publishers:
 
-- [Git for Windows](https://git-scm.com/download/win), [Miniconda](https://docs.conda.io/projects/conda/en/latest/user-guide/install/windows.html), and a full Windows [JDK 17](https://adoptium.net/temurin/releases/?version=17) matching your machine architecture.
+- [Git for Windows](https://git-scm.com/download/win), [Miniconda](https://docs.conda.io/projects/conda/en/latest/user-guide/install/windows.html), and a full Windows JDK matching your machine architecture. For an existing JDK 25 installation, follow W1-A to test it directly without installing another JDK. For the supported project baseline, follow W1-B with [JDK 17](https://adoptium.net/temurin/releases/?version=17).
 - The project installs **PySpark 4.0.2** (including its Spark runtime) through pip. Do not install a second Spark distribution or set `SPARK_HOME` to a different version. See the [Spark 4.0.2 documentation](https://spark.apache.org/docs/4.0.2/).
 - For native Windows filesystem support, provision verified Hadoop native helpers (`winutils.exe` and `hadoop.dll`) matching the Hadoop client version. The pinned PySpark package contains Hadoop **3.4.1** client JARs. The optional HDFS server demo in W7 separately uses Hadoop **3.5.0** and requires [Apache Maven](https://maven.apache.org/download.cgi). Obtain authenticated distributions/source from [Apache Hadoop](https://hadoop.apache.org/releases.html) and the [3.4.1 release](https://hadoop.apache.org/release/3.4.1.html); verify checksums/signatures and use that version's source-build instructions for Windows native binaries if not provided by a trusted build. Do not download arbitrary third-party executable/DLL combinations or disable security protections. If the required native helpers cannot be provisioned, report the affected tests as blocked.
 
@@ -36,11 +36,49 @@ python -m pip check
 
 Alternatively, use a named Conda environment (`conda create -n pm-win python=3.11 pip -y`, then `conda activate pm-win`) and install the same requirements. Choose one method; do not create a second Python venv inside an activated Conda environment. If an existing .venv is a standard Python virtual environment rather than a Conda environment, use its `Scripts/Activate.ps1` instead, provided its Python is 3.11 and the exact requirements are installed.
 
-#### If JDK 25 (or another newer JDK) is already installed
+#### W1-A. Use the existing JDK 25 installation (direct compatibility check)
 
-Keep it installed. The pinned [Spark 4.0.2 runtime](https://spark.apache.org/docs/4.0.2/) officially supports Java 17 and 21, not Java 25; this project deliberately uses and validates JDK 17 for reproducible results. An installed JDK 25 is not itself a problem, but running this project's Spark/HDFS processes with it is unsupported. JDK 21 is also not the project's validated configuration.
+Use this path if you have already installed and configured JDK 25 and want to test the project directly with it. There is no need to install JDK 17 merely to attempt this check. **This is an experimental compatibility check, not a supported or validated configuration:** [Spark 4.0.2](https://spark.apache.org/docs/4.0.2/) officially lists Java 17 and 21. Moreover, its bundled Hadoop 3.4.1 client calls `Subject.getSubject()`, which [throws UnsupportedOperationException on JDK 25](https://docs.oracle.com/en/java/javase/25/docs/api/java.base/javax/security/auth/Subject.html). Installing Java 25 successfully does not resolve this runtime incompatibility.
 
-Install or extract a full [Temurin JDK 17](https://adoptium.net/temurin/releases/?version=17) for Windows alongside JDK 25. For example, an extracted JDK ZIP can live under `C:/Tools/jdk-17` (the actual extracted directory may include a patch version). Select the JDK folder that directly contains `bin/java.exe` and `bin/javac.exe`. No uninstall, global Java downgrade or system-wide PATH edit is required.
+After activating the Python environment above, use the existing JDK 25 home and the verified Hadoop 3.4.1 native client helpers. If `JAVA_HOME` already points to the correct JDK 25, leave it unchanged; otherwise replace the example path with the actual installed directory.
+
+```powershell
+# Uncomment only if JAVA_HOME is not already set to your installed JDK 25.
+# $env:JAVA_HOME = 'C:/Program Files/Java/jdk-25'
+$env:HADOOP_HOME = 'C:/REPLACE_WITH_VERIFIED_HADOOP_3.4.1'
+if (!(Test-Path "$env:JAVA_HOME/bin/java.exe") -or !(Test-Path "$env:JAVA_HOME/bin/javac.exe")) { throw 'Set JAVA_HOME to the actual full JDK 25 directory' }
+if (!(Test-Path "$env:HADOOP_HOME/bin/winutils.exe") -or !(Test-Path "$env:HADOOP_HOME/bin/hadoop.dll")) { throw 'Missing verified native Hadoop client helpers' }
+$env:Path = "$env:JAVA_HOME/bin;$env:HADOOP_HOME/bin;$env:Path"
+$env:SPARK_LOCAL_IP = '127.0.0.1'
+$env:PYSPARK_PYTHON = (Get-Command python).Source
+$env:PYTHONPATH = (Get-Location).Path
+
+$javaVersion = (& "$env:JAVA_HOME/bin/java.exe" -version 2>&1 | Out-String)
+$javaVersion
+if ($LASTEXITCODE -ne 0 -or $javaVersion -notmatch 'version "25(?:[.+-]|")') { throw 'The selected JAVA_HOME is not JDK 25' }
+(Get-Command java.exe).Source
+java -version
+javac -version
+python -c "import sys,pyspark,pandas,numpy; print(sys.executable, pyspark.__version__, pandas.__version__, numpy.__version__)"
+python -m pip check
+Get-FileHash -Algorithm SHA256 "$env:HADOOP_HOME/bin/winutils.exe","$env:HADOOP_HOME/bin/hadoop.dll"
+
+$QA = "runtime/native-windows-jdk25-$(Get-Date -Format yyyyMMdd-HHmmss)"
+New-Item -ItemType Directory -Path $QA | Out-Null
+# First test the actual Spark gateway and a three-row Parquet write/read.
+python -m deployment.smoke_test
+if ($LASTEXITCODE -ne 0) { throw 'JDK 25 Spark compatibility check failed; stop here and report the error' }
+python -m pytest -q tests
+if ($LASTEXITCODE -ne 0) { throw 'JDK 25 full suite failed; stop and report the error' }
+python tests/verify_synthetic_stream.py
+if ($LASTEXITCODE -ne 0) { throw 'JDK 25 synthetic streaming failed; stop and report the error' }
+```
+
+The current JDK 17 validator deliberately rejects Java 25 and is not the version detector for this separate diagnostic; do not modify it or remove the JDK 17 validation from the supported baseline. The actual Spark smoke test must report Java 25 and three matching Parquet rows. If any command fails (including a Java `UnsupportedOperationException` involving `Subject.getSubject` or Hadoop `UserGroupInformation`), retain the error log and mark the JDK 25 run blocked or failed. Do not bypass security checks, replace isolated JARs, change the pinned dependencies, or label an unsuccessful run as passing. Only if all checks succeed may W2–W8 be attempted as additional **experimental** QA, repeating the W1-A session variables in every new terminal. The recorded results must identify JDK 25; they are not equivalent to supported JDK 17 release acceptance. Actual direct JDK 25 support would require a separately reviewed and tested Spark/Hadoop dependency migration.
+
+#### W1-B. Supported project baseline (JDK 17)
+
+Use this path for reproducible project execution or if W1-A fails. Install or extract a full [Temurin JDK 17](https://adoptium.net/temurin/releases/?version=17) for Windows alongside any existing JDK 25. No uninstall, global Java downgrade or system-wide PATH edit is required. The project explicitly validates JDK 17; JDK 21 is supported by Spark but has not been validated for this project.
 
 Set variables for the active PowerShell session **after activating Conda**. Replace both example directories with the actual JDK 17 and verified native Hadoop client installation locations. These assignments affect this terminal and child processes only; JDK 25 can remain the default elsewhere:
 
@@ -220,7 +258,7 @@ Require one live DataNode, exact Parquet read-back for the smoke and assigned-da
 
 ### W8. Record Windows QA results
 
-Record the operating system, Git commit, Python/JDK/PySpark/Hadoop versions, command exit codes, and the actual result for each test (pass, fail, blocked or not tested). Keep datasets, models and generated logs/evidence local. Native Windows acceptance requires successful execution on the actual machine; a sandbox or missing prerequisite is a blocker, not a pass. For common errors, see section 8.
+Record the operating system, Git commit, Python/JDK/PySpark/Hadoop versions, command exit codes, and the actual result for each test (pass, fail, blocked or not tested). Keep datasets, models and generated logs/evidence local. Native Windows acceptance requires successful execution on the actual machine with the supported configuration; a sandbox, unsupported JDK or missing prerequisite is a blocker, not a pass. Record JDK 25 exploratory results separately. For common errors, see section 8.
 
 ---
 
@@ -481,7 +519,8 @@ The [performance benchmark section](deployment/README.md#performance-benchmarks)
 | Windows native Hadoop helper missing or incompatible | Verify version-matched, authenticated `winutils.exe` and `hadoop.dll`, correct `HADOOP_HOME`, and its bin directory on PATH. Do not mix Hadoop client/server native binaries. |
 | Windows path errors | Use local or mapped drive-letter paths; quote paths containing spaces and avoid raw UNC paths. |
 | Python/pandas/Spark version mismatch | Activate the intended environment and install the exact pinned requirements using `python -m pip`; run `python -m pip check`. |
-| Java reports 25, 23 or another unexpected version | Keep the existing JDK installed; select the JDK 17 home after activating Conda as shown in W1, prepend its bin directory to the session PATH, and recheck both Java commands and the project validator. Restart any already-running notebook kernel. |
+| Java reports 25, 23 or another unexpected version | For a direct JDK 25 diagnostic follow W1-A. For the supported baseline follow W1-B (JDK 17). Keep existing JDKs installed. Restart previously running notebook kernels after changing the selected Java environment. |
+| JDK 25 error mentioning `Subject.getSubject` or `UserGroupInformation` | The pinned Hadoop client uses an API unsupported by JDK 25. Record the failure and stop; no guide-only change can fix it. Use W1-B or plan a separate, tested dependency upgrade. |
 | Java gateway exits | Confirm JDK 17, `JAVA_HOME`, local permissions and that localhost socket binds are allowed. |
 | `PermissionError: Operation not permitted` from a Jupyter kernel launch | The environment may block localhost ports. Use a conventional local machine or appropriate notebook runtime; do not report that run as complete. |
 | Bare pytest collects duplicate archived test modules | Use `python -m pytest -q tests`. |
