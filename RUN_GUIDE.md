@@ -4,12 +4,221 @@ The project applies PySpark to the lecturer-assigned Machine Failure Predictions
 
 Use either a local Python environment (recommended for the live dashboard, HDFS and Spark Standalone) or the notebook (suitable for a local Jupyter kernel or a Colab environment that supports the pinned dependencies and Java 17). All commands assume the repository root as the working directory. Do not overwrite existing run directories or commit credentials, downloaded data or generated evidence.
 
-## 1. Set up and check the environment
+## Native Windows 10/11 (PowerShell, no WSL)
+
+**Compatibility status:** This branch contains the native Windows QA candidate. The 157 automated tests, local Parquet smoke test and synthetic streaming verifier passed on macOS with PySpark 4.0.2. The actual Windows 10/11 end-to-end run and full distributed read-back remain pending. Follow the checks below and report any failure; do not interpret macOS tests as Windows validation.
+
+### W1. Install and configure the environment
+
+Install these prerequisites from the official publishers:
+
+- [Git for Windows](https://git-scm.com/download/win), [Miniconda](https://docs.conda.io/projects/conda/en/latest/user-guide/install/windows.html), and a full Windows [JDK 17](https://adoptium.net/temurin/releases/?version=17) matching your machine architecture.
+- The project installs **PySpark 4.0.2** (including its Spark runtime) through pip. Do not install a second Spark distribution or set `SPARK_HOME` to a different version. See the [Spark 4.0.2 documentation](https://spark.apache.org/docs/4.0.2/).
+- For native Windows filesystem support, provision verified Hadoop native helpers (`winutils.exe` and `hadoop.dll`) matching the Hadoop client version. The pinned PySpark package contains Hadoop **3.4.1** client JARs. The optional HDFS server demo in W7 separately uses Hadoop **3.5.0** and requires [Apache Maven](https://maven.apache.org/download.cgi). Obtain authenticated distributions/source from [Apache Hadoop](https://hadoop.apache.org/releases.html) and the [3.4.1 release](https://hadoop.apache.org/release/3.4.1.html); verify checksums/signatures and use that version's source-build instructions for Windows native binaries if not provided by a trusted build. Do not download arbitrary third-party executable/DLL combinations or disable security protections. If the required native helpers cannot be provisioned, report the affected tests as blocked.
+
+Open PowerShell in VS Code or Windows Terminal. If Conda is not available there, initialize PowerShell from Miniconda Prompt using `conda init powershell`, then reopen the terminal. Use a directory on a local drive (or a mapped drive with a drive letter), not a raw UNC network path. In PowerShell:
+
+```powershell
+git clone --branch improvement/native-windows https://github.com/anhhuynh1707/predictive-maintenance.git
+Set-Location predictive-maintenance
+git branch --show-current
+git rev-parse HEAD
+
+# Use a project-local Conda environment; leave Miniconda base unchanged.
+# Choose a new, unused .venv directory. Never overwrite an existing environment.
+conda create --prefix ./.venv python=3.11 pip -y
+conda activate ./.venv
+python --version
+python -c "import sys; print(sys.executable)"
+python -m pip install -r requirements-benchmark.txt
+python -m pip check
+```
+
+Alternatively, use a named Conda environment (`conda create -n pm-win python=3.11 pip -y`, then `conda activate pm-win`) and install the same requirements. Choose one method; do not create a second Python venv inside an activated Conda environment. If an existing .venv is a standard Python virtual environment rather than a Conda environment, use its `Scripts/Activate.ps1` instead, provided its Python is 3.11 and the exact requirements are installed.
+
+Set variables for the active PowerShell session. Replace both example directories with the actual JDK and verified native Hadoop client installation locations:
+
+```powershell
+$env:JAVA_HOME = 'C:/REPLACE_WITH_INSTALLED_JDK_17'
+$env:HADOOP_HOME = 'C:/REPLACE_WITH_VERIFIED_HADOOP_3.4.1'
+if (!(Test-Path "$env:JAVA_HOME/bin/javac.exe")) { throw 'A full JDK 17 is required' }
+if (!(Test-Path "$env:HADOOP_HOME/bin/winutils.exe") -or !(Test-Path "$env:HADOOP_HOME/bin/hadoop.dll")) { throw 'Missing verified native Hadoop client helpers' }
+$env:Path = "$env:JAVA_HOME/bin;$env:HADOOP_HOME/bin;$env:Path"
+$env:SPARK_LOCAL_IP = '127.0.0.1'
+$env:PYSPARK_PYTHON = (Get-Command python).Source
+$env:PYTHONPATH = (Get-Location).Path
+
+java -version
+javac -version
+python -c "from deployment.platform_utils import java_executable, validate_java17; print(java_executable(), validate_java17())"
+python -c "import sys,pyspark,pandas,numpy; print(sys.executable, pyspark.__version__, pandas.__version__, numpy.__version__)"
+python -c "import pyspark,pathlib; print([p.name for p in (pathlib.Path(pyspark.__file__).parent/'jars').glob('hadoop-client-*.jar')])"
+Get-FileHash -Algorithm SHA256 "$env:HADOOP_HOME/bin/winutils.exe","$env:HADOOP_HOME/bin/hadoop.dll"
+```
+
+Expected: Python 3.11, Java 17, PySpark 4.0.2, pandas 2.2.3, NumPy 1.26.4, and no broken requirements. The benchmark requirements include the base requirements plus scikit-learn, SciPy, joblib, threadpoolctl and psutil; use them for T3 and Windows HDFS process ownership checks. A pandas 3.x or newer Spark installation is not the pinned reproducibility environment. If a new terminal is opened, activate the same environment and repeat the session-variable setup from the repository root.
+
+Run these commands in order, stopping on any nonzero exit code. Keep logs private:
+
+```powershell
+$QA = "runtime/native-windows-$(Get-Date -Format yyyyMMdd-HHmmss)"
+New-Item -ItemType Directory -Path $QA | Out-Null
+python -m pytest -q tests
+python -m deployment.smoke_test
+python tests/verify_synthetic_stream.py
+```
+
+The expected full suite contains 157 tests, with no failures or errors. Require a 3-row Parquet round-trip and successful synthetic checkpoint restart/score parity, idempotency and acknowledgement persistence. A Python-only test pass or a gateway startup error does not establish Spark compatibility.
+
+### W2. Download and verify the dataset
+
+Download the assigned Kaggle v4 CSV from [Machine Failure Predictions](https://www.kaggle.com/datasets/shashanknecrothapa/machine-failure-predictions). Manually place the extracted file at `data/raw/machine failure.csv`. Do not replace an existing source file without checking its digest.
+
+```powershell
+New-Item -ItemType Directory -Path 'data/raw' -Force | Out-Null
+# Copy the assigned CSV from its actual download location into data/raw.
+$RAW = 'data/raw/machine failure.csv'
+$expected = 'dc6630cd9b1f0f853922fad78a1b6436570d3f1ec863f1dd5c4340ac56bc8a8e'
+if ((Get-FileHash -Algorithm SHA256 -LiteralPath $RAW).Hash -ne $expected) { throw 'Wrong dataset version' }
+```
+
+### W3. Run the notebook
+
+```powershell
+python -m ipykernel install --sys-prefix --name pm-native-windows --display-name "Predictive Maintenance (Windows)"
+python -m jupyterlab predictive_maintenance.ipynb
+```
+
+Select the registered project kernel, restart it, and run all cells. In VS Code, select the same Python interpreter from .venv (or the named Conda environment). For a noninteractive acceptance run:
+
+```powershell
+python -m nbconvert --to notebook --execute --ExecutePreprocessor.timeout=1800 --ExecutePreprocessor.kernel_name=pm-native-windows --output-dir="$QA" --output=executed.ipynb predictive_maintenance.ipynb
+```
+
+Confirm no error in any code cell. Keep the executed notebook local. The source notebook uses shared repository modules and generates its own run directory.
+
+### W4. Run the CLI baseline
+
+The notebook and CLI are alternative baseline workflows; for full QA also execute the CLI and its independent verification. Use the same PowerShell session as W1–W2.
+
+```powershell
+$RUN = "$QA/baseline/artifacts"
+python -m deployment.ingest --source $RAW --storage-uri "$RUN/data" --artifacts-dir "$RUN/ingestion"
+python -m deployment.splitting --clean "$RUN/data/clean" --output "$RUN/splits"
+python -m deployment.train --split-root "$RUN/splits" --artifacts "$RUN" --run-id assigned-v4
+python -m deployment.evaluate freeze-spark --development "$RUN/validation/assigned-v4" --policy "$RUN/evaluation/threshold.json"
+python -m deployment.evaluate test-spark --development "$RUN/validation/assigned-v4" --policy "$RUN/evaluation/threshold.json" --split-root "$RUN/splits" --model-root "$RUN/models" --output "$RUN/evaluation/evaluation.json" --predictions "$RUN/evaluation/test_predictions" --figures "$RUN/figures"
+python tests/verify_snapshot_split.py --clean "$RUN/data/clean" --splits "$RUN/splits" --output "$QA/split-verification.json"
+python tests/verify_scored_holdout_qa.py "$QA/baseline"
+```
+
+Check the exact 10,000 accepted rows, 339 failures, 7,000/1,500/1,500 split counts and 237/51/51 positive counts; validate split determinism, independent model metrics and train-only fitting. See section 4 for interpretation. If using notebook outputs for live scoring/experiments, set `$RUN` to the real notebook run directory.
+
+### W5. Live scoring and dashboard (T1)
+
+Open three PowerShell terminals, activate the same environment and repeat the W1 session-variable setup in each. Set identical paths in all terminals, using the actual completed run and a fresh live directory.
+
+```powershell
+$RUN = 'runtime/native-windows-REPLACE/baseline/artifacts'
+$LIVE = 'runtime/native-windows-REPLACE/live'
+$version = (Get-Content "$RUN/evaluation/threshold.json" -Raw | ConvertFrom-Json).model_version
+$MODEL = "$RUN/models/$version"
+```
+
+Terminal 1 — scorer:
+
+```powershell
+python -m deployment.stream --model "$MODEL/pipeline" --manifest "$MODEL/manifest.json" --threshold "$RUN/evaluation/threshold.json" --input "$LIVE/input" --checkpoint "$LIVE/checkpoint" --database "$LIVE/operator.sqlite"
+```
+
+Terminal 2 — replay:
+
+```powershell
+python -m deployment.replay --source "$RUN/splits/test" --manifest "$MODEL/manifest.json" --input "$LIVE/input" --limit 64 --rows-per-file 8 --interval-seconds 0.5
+```
+
+Terminal 3 — dashboard:
+
+```powershell
+python -m deployment.monitoring --database "$LIVE/operator.sqlite"
+```
+
+Open http://127.0.0.1:8765 and confirm 64 unique predictions, matching alert decisions and persistent acknowledgement. Stop the producer first, wait for batches to commit, then use Ctrl+C and wait for the scorer and dashboard to exit cleanly. Restart with the same checkpoint and database only when continuing the same deployment. The bounded demo is not T6.
+
+### W6. Experiments T2–T7
+
+Use the actual completed baseline from W4, the verified CSV from W2, and a new output directory each time.
+
+```powershell
+$OUT = "runtime/improvement/windows-$(Get-Date -Format yyyyMMdd-HHmmss)"
+python -m deployment.workload --raw $RAW --artifacts "$RUN" --allow-reproduced-policy --output "$OUT/workload"
+python -m deployment.engine_comparison prepare --raw $RAW --split-root "$RUN/splits" --fixture-root "$OUT/fixtures"
+python -m deployment.engine_comparison run --fixture-root "$OUT/fixtures" --output "$OUT/benchmark" --sizes 10000 100000 --threads 2 --repetitions 3 --warm-runs 1
+python -m deployment.feature_ablation --raw $RAW --split-root "$RUN/splits" --output "$OUT/ablation"
+python -m deployment.imbalance_experiment --plan-only --raw $RAW --split-root "$RUN/splits" --output "$OUT/imbalance-plan"
+python -m deployment.imbalance_experiment --raw $RAW --split-root "$RUN/splits" --output "$OUT/imbalance"
+```
+
+Check T2's reconciled validation/holdout cohorts, T3's 12 matched completed trials, T4's five feature configurations and T5's four strategies and 16 sampling plans with no holdout leakage. The acceptance criteria and limitations in section 6 apply equally to Windows.
+
+T6 needs the original historical bundle from the project owner or an exactly matching reproduction, not merely the newly trained baseline. Set `$HIST` to the actual directory holding the authorized historical `models/`, `splits/` and `evaluation/` files. Keep that bundle outside Git.
+
+```powershell
+$HIST = 'C:/REPLACE_WITH_HISTORICAL_REFERENCE_DIRECTORY'
+$HIST_MODEL = "$HIST/models/assigned-v4-gradient-boosted-trees-weighted"
+python -m deployment.recovery_experiment --verify-inputs-only --raw $RAW --source "$HIST/splits/test" --model "$HIST_MODEL/pipeline" --manifest "$HIST_MODEL/manifest.json" --threshold "$HIST/evaluation/threshold.json" --reference "$HIST/evaluation/test_predictions" --output "$OUT/recovery-preflight"
+# Run only if the preceding strict preflight succeeds.
+python -m deployment.recovery_experiment --raw $RAW --source "$HIST/splits/test" --model "$HIST_MODEL/pipeline" --manifest "$HIST_MODEL/manifest.json" --threshold "$HIST/evaluation/threshold.json" --reference "$HIST/evaluation/test_predictions" --output "$OUT/recovery"
+```
+
+Require all 1,500 historical scores to pass the strict comparison, 480 unique predictions in each recovery arm, equal alert decisions, zero missing or duplicate events, acknowledgement persistence, drained backlog, same query ID/new run ID and controlled stop/restart. Without the matching historical bundle T6 remains blocked. Never modify the reference digest or tolerance. T7 remains data-limited as described in section 6.
+
+### W7. HDFS and Spark Standalone (additional distributed QA)
+
+Install Maven and separately provision a verified Hadoop 3.5.0 distribution with its web assets and matching Windows native helpers. Keep the PySpark client Hadoop 3.4.1 environment from W1; the HDFS server commands receive the 3.5.0 home explicitly. Verify that the required loopback ports are available (HDFS: 19000, 19864, 19866, 19867, 19870; Standalone: 17077, 18080–18082). Do not stop services belonging to other users or projects.
+
+```powershell
+$HDFS_HOME = 'C:/REPLACE_WITH_VERIFIED_HADOOP_3.5.0'
+$MAVEN = (Get-Command mvn.cmd).Source
+& $MAVEN -version
+if (!(Test-Path "$HDFS_HOME/bin/winutils.exe") -or !(Test-Path "$HDFS_HOME/bin/hadoop.dll")) { throw 'Missing verified Hadoop 3.5.0 native helpers' }
+Get-FileHash -Algorithm SHA256 "$HDFS_HOME/bin/winutils.exe","$HDFS_HOME/bin/hadoop.dll"
+$HDFS = "$QA/hdfs"
+$HDFS_URI = 'hdfs://127.0.0.1:19000/predictive-maintenance'
+python -m deployment.hdfs install --runtime "$HDFS" --hadoop-home "$HDFS_HOME" --maven "$MAVEN"
+python -m deployment.hdfs start --runtime "$HDFS" --hadoop-home "$HDFS_HOME"
+python -m deployment.hdfs status --runtime "$HDFS" --hadoop-home "$HDFS_HOME"
+python -m deployment.smoke_test --storage $HDFS_URI
+python -m deployment.standalone --workers 2 --logs "$QA/standalone" -- python -m deployment.cluster_probe --uri "$HDFS_URI/probe" --expected-executors 2 --output "$QA/cluster-probe.json"
+python -m deployment.ingest --source $RAW --storage-uri "$HDFS_URI/ingestion" --artifacts-dir "$QA/hdfs-ingestion"
+python tests/verify_assigned_data_qa.py --raw $RAW --local "$RUN/data/clean" --hdfs "$HDFS_URI/ingestion/clean" --splits "$RUN/splits" --output "$QA/hdfs-assigned-verification.json"
+python tests/verify_release_stream.py --policy "$RUN/evaluation/threshold.json" --model-root "$RUN/models" --splits "$RUN/splits" --hdfs-run "$HDFS_URI/frozen-stream" --runtime "$QA/hdfs-stream" --output "$QA/hdfs-stream-verification.json"
+$version = (Get-Content "$RUN/evaluation/threshold.json" -Raw | ConvertFrom-Json).model_version
+$MODEL = "$RUN/models/$version"
+python -m deployment.benchmark --source "$RUN/splits/test" --model "$MODEL/pipeline" --manifest "$MODEL/manifest.json" --threshold "$RUN/evaluation/threshold.json" --storage-root "$HDFS_URI/benchmark-replay" --output-dir "$QA/replay-benchmark" --figure "$QA/replay-benchmark/performance_comparison.png"
+python -m deployment.optimization --output "$QA/skew.json"
+```
+
+Always stop the owned HDFS instance after the demo, including after a failed check:
+
+```powershell
+python -m deployment.hdfs stop --runtime "$HDFS"
+```
+
+Require one live DataNode, exact Parquet read-back for the smoke and assigned-data checks, two workers **and two executors completing tasks**, full HDFS stream parity and restart, and a clean shutdown. A successful worker registration alone does not establish distributed read-back. If HDFS fails, inspect the runtime logs; do not force-kill an unverified PID or delete a checkpoint to conceal the error. Do not claim success just because a service starts.
+
+### W8. Record Windows QA results
+
+Record the operating system, Git commit, Python/JDK/PySpark/Hadoop versions, command exit codes, and the actual result for each test (pass, fail, blocked or not tested). Keep datasets, models and generated logs/evidence local. Native Windows acceptance requires successful execution on the actual machine; a sandbox or missing prerequisite is a blocker, not a pass. For common errors, see section 8.
+
+---
+
+## 1. Set up and check the environment (macOS/Linux)
 
 On macOS/Linux:
 
 ```bash
-git clone https://github.com/anhhuynh1707/predictive-maintenance.git
+git clone --branch improvement/native-windows https://github.com/anhhuynh1707/predictive-maintenance.git
 cd predictive-maintenance
 python3.11 --version
 java -version
@@ -29,7 +238,7 @@ java -version
 python -c 'import pyspark; print(pyspark.__version__)'
 ```
 
-Expected: Java 17, PySpark 4.0.2 and no broken package requirements. On Windows use a compatible Java installation and virtual environment in PowerShell or WSL; the commands below use a POSIX shell. Spark requires a local JVM gateway and local inter-process sockets; restricted sandboxes may prevent it from starting.
+Expected: Java 17, PySpark 4.0.2 and no broken package requirements. Windows users should follow W1–W8 above; the numbered sections below use a POSIX shell. Spark requires a local JVM gateway and local inter-process sockets; restricted sandboxes may prevent it from starting.
 
 Run the source tests and small smoke checks before downloading data:
 
@@ -92,7 +301,7 @@ Confirm that every code cell executed and reported no errors. The tracked notebo
 If using Colab, choose a runtime compatible with Python 3.11 and Java 17, clone the repository, change to the project directory, install `requirements.txt`, obtain the verified CSV under `data/raw/`, then run the repository notebook with that directory as its working directory. For example, run setup in a separate Colab cell:
 
 ```python
-!git clone https://github.com/anhhuynh1707/predictive-maintenance.git
+!git clone --branch improvement/native-windows https://github.com/anhhuynh1707/predictive-maintenance.git
 %cd predictive-maintenance
 !python --version
 !java -version
@@ -258,6 +467,9 @@ The [performance benchmark section](deployment/README.md#performance-benchmarks)
 
 | Issue | Recommended check |
 |---|---|
+| Windows native Hadoop helper missing or incompatible | Verify version-matched, authenticated `winutils.exe` and `hadoop.dll`, correct `HADOOP_HOME`, and its bin directory on PATH. Do not mix Hadoop client/server native binaries. |
+| Windows path errors | Use local or mapped drive-letter paths; quote paths containing spaces and avoid raw UNC paths. |
+| Python/pandas/Spark version mismatch | Activate the intended environment and install the exact pinned requirements using `python -m pip`; run `python -m pip check`. |
 | Java gateway exits | Confirm JDK 17, `JAVA_HOME`, local permissions and that localhost socket binds are allowed. |
 | `PermissionError: Operation not permitted` from a Jupyter kernel launch | The environment may block localhost ports. Use a conventional local machine or appropriate notebook runtime; do not report that run as complete. |
 | Bare pytest collects duplicate archived test modules | Use `python -m pytest -q tests`. |
