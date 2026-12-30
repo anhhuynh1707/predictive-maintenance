@@ -9,6 +9,8 @@ from pathlib import Path
 
 from pyspark.sql import SparkSession
 
+from deployment.platform_utils import configure_spark_environment, spark_path
+
 
 def areas(rows):
     positives = sum(label for _, label in rows)
@@ -34,14 +36,14 @@ def audit(spark, root):
     evaluation = json.loads((root / "evaluation/evaluation.json").read_text())
     frozen = json.loads((root / "evaluation/threshold.json").read_text())
     memberships = defaultdict(dict)
-    for row in spark.read.parquet(str(root / "splits/assignments")).toLocalIterator():
+    for row in spark.read.parquet(spark_path(root / "splits/assignments")).toLocalIterator():
         assert row.event_id not in memberships[row.split]
         memberships[row.split][row.event_id] = (int(row.label), row.fold)
     for split in ("train", "validation"):
         assert set(memberships[split]) == set(frozen["development_event_ids"][split])
 
     oof = defaultdict(dict)
-    for row in spark.read.parquet(str(root / "validation/assigned-v4/oof")).toLocalIterator():
+    for row in spark.read.parquet(spark_path(root / "validation/assigned-v4/oof")).toLocalIterator():
         bucket = oof[(row.candidate_id, row.fold)]
         assert row.event_id not in bucket
         assert memberships["train"][row.event_id] == (int(row.label), row.fold)
@@ -53,7 +55,7 @@ def audit(spark, root):
             near(areas(list(actual.values()))[0], fold["pr_auc"])
 
     scores = defaultdict(dict)
-    for row in spark.read.parquet(str(root / "evaluation/test_predictions")).toLocalIterator():
+    for row in spark.read.parquet(spark_path(root / "evaluation/test_predictions")).toLocalIterator():
         bucket = scores[row.candidate_id]
         assert row.event_id not in bucket
         assert memberships["test"][row.event_id] == (int(row.label), None)
@@ -75,6 +77,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("project", type=Path)
     args = parser.parse_args()
+    configure_spark_environment()
     spark = (SparkSession.builder.master("local[1]").appName("IndependentReleaseMetricQA")
              .config("spark.ui.enabled", "false").getOrCreate())
     spark.sparkContext.setLogLevel("WARN")

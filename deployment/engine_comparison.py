@@ -21,6 +21,8 @@ import time
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from deployment.platform_utils import configure_spark_environment, spark_path
+
 
 SENSORS = (
     "air_temperature_k", "process_temperature_k", "rotational_speed_rpm",
@@ -330,6 +332,7 @@ def worker_spark(fixtures: Path, feature_columns: list[str], threads: int, warm_
     from pyspark.sql.types import DoubleType, StringType, StructField, StructType
 
     master = f"local[{threads}]"
+    configure_spark_environment()
     spark = (SparkSession.builder.master(master).appName("PredictiveMaintenanceEngineComparison")
              .config("spark.ui.enabled", "false")
              .config("spark.sql.shuffle.partitions", threads)
@@ -350,7 +353,7 @@ def worker_spark(fixtures: Path, feature_columns: list[str], threads: int, warm_
     assembler = VectorAssembler(inputCols=feature_columns, outputCol="features")
 
     def materialize(path, include_label):
-        frame = spark.read.csv(str(path), header=True, schema=schema, mode="FAILFAST")
+        frame = spark.read.csv(spark_path(path), header=True, schema=schema, mode="FAILFAST")
         columns = ["label", "features"] if include_label else ["features"]
         frame = assembler.transform(frame).select(*columns).cache()
         count = frame.count()

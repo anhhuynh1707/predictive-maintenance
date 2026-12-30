@@ -10,10 +10,12 @@ from uuid import uuid4
 
 from pyspark.sql import SparkSession
 
+from deployment.platform_utils import configure_spark_environment, spark_child_uri
+
 
 def verify(spark, storage_uri, keep_data=False):
     rows = [(1, "valid"), (2, "storage-probe"), (3, None)]
-    probe_uri = f"{storage_uri.rstrip('/')}/smoke-{uuid4().hex}"
+    probe_uri = spark_child_uri(storage_uri, f"smoke-{uuid4().hex}")
     spark.createDataFrame(rows, "id INT, probe STRING").write.parquet(probe_uri)
     actual = [(row.id, row.probe) for row in spark.read.parquet(probe_uri).orderBy("id").collect()]
     if actual != rows:
@@ -48,6 +50,7 @@ def main():
     if args.keep_data and not args.storage:
         parser.error("--keep-data requires an explicit --storage URI")
 
+    configure_spark_environment()
     spark = (
         SparkSession.builder.master(args.master).appName("predictive-maintenance-storage-smoke-test")
         .config("spark.sql.session.timeZone", "UTC")
@@ -60,7 +63,7 @@ def main():
             result = verify(spark, args.storage, args.keep_data)
         else:
             with TemporaryDirectory(prefix="predictive-maintenance-spark-storage-") as directory:
-                result = verify(spark, Path(directory).resolve().as_uri())
+                result = verify(spark, Path(directory).resolve())
         json.dump(result, sys.stdout, indent=2)
         print()
     finally:

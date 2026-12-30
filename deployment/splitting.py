@@ -9,6 +9,8 @@ from tempfile import TemporaryDirectory
 
 from pyspark.sql import DataFrame, SparkSession, Window, functions as F
 
+from deployment.platform_utils import configure_spark_environment, spark_child_uri, spark_path
+
 
 SPLIT_NAMES = ("train", "validation", "test")
 SPLIT_RATIOS = (0.70, 0.15, 0.15)
@@ -108,7 +110,7 @@ def load_split(spark: SparkSession, split_root: str | Path, name: str) -> DataFr
     """Read a single partition without opening the other split Parquet data."""
     if name not in SPLIT_NAMES:
         raise ValueError(f"Expected one of {SPLIT_NAMES}, got {name!r}")
-    return spark.read.parquet(f"{str(split_root).rstrip('/')}/{name}")
+    return spark.read.parquet(spark_child_uri(split_root, name))
 
 
 def write_splits(
@@ -130,8 +132,8 @@ def write_splits(
             staging = Path(temporary) / destination.name
             staging.mkdir()
             for name in SPLIT_NAMES:
-                assigned.where(F.col("split") == name).write.parquet(str(staging / name))
-            assigned.select(*ASSIGNMENT_FIELDS).write.parquet(str(staging / "assignments"))
+                assigned.where(F.col("split") == name).write.parquet(spark_path(staging / name))
+            assigned.select(*ASSIGNMENT_FIELDS).write.parquet(spark_path(staging / "assignments"))
             (staging / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
             staging.rename(destination)
     finally:
@@ -148,6 +150,7 @@ def main() -> None:
     parser.add_argument("--master", default="local[2]")
     args = parser.parse_args()
 
+    configure_spark_environment()
     spark = (
         SparkSession.builder.master(args.master).appName("PredictiveMaintenanceSnapshotSplitting")
         .config("spark.sql.shuffle.partitions", 4).config("spark.sql.session.timeZone", "UTC")
@@ -156,7 +159,7 @@ def main() -> None:
     spark.sparkContext.setLogLevel("WARN")
     try:
         manifest = write_splits(
-            spark.read.parquet(args.clean), args.output, seed=args.seed, num_folds=args.num_folds,
+            spark.read.parquet(spark_path(args.clean)), args.output, seed=args.seed, num_folds=args.num_folds,
         )
         print(json.dumps(manifest, indent=2))
     finally:

@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING
 
 from deployment.environment import runtime_setting
 from deployment.alerts import AlertStore
+from deployment.platform_utils import configure_spark_environment, is_windows
 from deployment.replay import SparkFileLocation
 
 if TYPE_CHECKING:
@@ -31,6 +32,8 @@ class ScoringBundle:
 def spark_session(name, master=None, *, shuffle_partitions=None):
     from pyspark import SparkConf
     from pyspark.sql import SparkSession
+
+    configure_spark_environment()
 
     conf = SparkConf()
     builder = SparkSession.builder.appName(name)
@@ -98,6 +101,17 @@ def score_records(records, bundle):
     )
 
 
+def paths_overlap(input_uri, checkpoint_uri):
+    """Compare qualified path prefixes without changing persisted checkpoint identities."""
+    # Windows local filesystems commonly ignore case. HDFS remains case-sensitive,
+    # and the original Hadoop-qualified URI still identifies the SQLite binding.
+    if is_windows() and input_uri.startswith("file:") and checkpoint_uri.startswith("file:"):
+        input_uri, checkpoint_uri = input_uri.casefold(), checkpoint_uri.casefold()
+    source_prefix = input_uri.rstrip("/") + "/"
+    checkpoint_prefix = checkpoint_uri.rstrip("/") + "/"
+    return checkpoint_prefix.startswith(source_prefix) or source_prefix.startswith(checkpoint_prefix)
+
+
 def start_stream(
     spark, bundle, input_uri, checkpoint_uri, store, *, trigger="2 seconds", max_files_per_trigger=1,
 ):
@@ -108,9 +122,7 @@ def start_stream(
     spark.conf.set("spark.sql.session.timeZone", "UTC")
     input_location = SparkFileLocation(spark, input_uri)
     checkpoint = SparkFileLocation(spark, checkpoint_uri)
-    source_prefix = input_location.uri.rstrip("/") + "/"
-    checkpoint_prefix = checkpoint.uri.rstrip("/") + "/"
-    if checkpoint_prefix.startswith(source_prefix) or source_prefix.startswith(checkpoint_prefix):
+    if paths_overlap(input_location.uri, checkpoint.uri):
         raise ValueError("The input and checkpoint must be separate directories.")
     if checkpoint.filesystem.exists(checkpoint.child("metadata")) and not store.has_binding(checkpoint.uri):
         raise ValueError("Recover this checkpoint with its original local prediction database.")
@@ -188,7 +200,11 @@ def main():
     parser.add_argument("--trigger", default="2 seconds")
     parser.add_argument("--max-files-per-trigger", type=int, default=1)
     args = parser.parse_args()
-    previous_handlers = {kind: signal.getsignal(kind) for kind in (signal.SIGINT, signal.SIGTERM)}
+    shutdown_signals = [signal.SIGINT, signal.SIGTERM]
+    # Ctrl+Break is a distinct supported console signal on native Windows.
+    if hasattr(signal, "SIGBREAK"):
+        shutdown_signals.append(signal.SIGBREAK)
+    previous_handlers = {kind: signal.getsignal(kind) for kind in shutdown_signals}
     spark = spark_session("Predictive Maintenance streaming", args.master)
     query = None
     shutdown_requested = False

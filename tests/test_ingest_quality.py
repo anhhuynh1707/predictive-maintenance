@@ -7,11 +7,13 @@ from pyspark.sql import SparkSession
 
 from deployment.data_quality import CLEAN_FIELDS, RAW_FIELDS
 from deployment.ingest import ingest_dataset, read_snapshot_csv
+from deployment.platform_utils import configure_spark_environment
 from deployment.storage import quarantine_uri, read_clean
 
 
 @pytest.fixture(scope="module")
 def spark():
+    configure_spark_environment()
     session = (
         SparkSession.builder.master("local[2]")
         .appName("predictive-maintenance-ingestion-tests")

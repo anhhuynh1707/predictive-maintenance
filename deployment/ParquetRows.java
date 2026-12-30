@@ -1,3 +1,6 @@
+import java.io.OutputStreamWriter;
+import java.io.PrintWriter;
+import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -12,6 +15,7 @@ final class ParquetRows {
         Configuration configuration = new Configuration();
         configuration.set("fs.file.impl", "org.apache.hadoop.fs.RawLocalFileSystem");
         ObjectMapper json = new ObjectMapper();
+        PrintWriter output = new PrintWriter(new OutputStreamWriter(System.out, StandardCharsets.UTF_8), true);
         for (String file : files) {
             try (ParquetReader<Group> reader = ParquetReader.builder(
                     new GroupReadSupport(), new Path(file)).withConf(configuration).build()) {
@@ -35,7 +39,10 @@ final class ParquetRows {
                                 default -> throw new IllegalArgumentException("Unsupported primitive " + field);
                             });
                     }
-                    System.out.println(json.writeValueAsString(values));
+                    output.println(json.writeValueAsString(values));
+                    if (output.checkError()) {
+                        throw new java.io.IOException("Could not write Parquet JSON row");
+                    }
                 }
             }
         }

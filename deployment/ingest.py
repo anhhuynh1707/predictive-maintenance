@@ -10,6 +10,7 @@ from pathlib import Path
 from pyspark.sql import DataFrame, SparkSession, functions as F
 
 from deployment.data_quality import CLEAN_FIELDS, RAW_FIELDS, RAW_SCHEMA, assess_snapshots, plot_quality, summarize_snapshots
+from deployment.platform_utils import configure_spark_environment
 from deployment.storage import normalize_uri, publish_parquet
 
 
@@ -99,6 +100,7 @@ def main() -> None:
     parser.add_argument("--artifacts-dir", default="artifacts/ingestion", help="Local audit output directory")
     parser.add_argument("--master", default="local[2]")
     args = parser.parse_args()
+    configure_spark_environment()
     spark = (
         SparkSession.builder.appName("PredictiveMaintenanceSnapshotIngestion")
         .master(args.master)

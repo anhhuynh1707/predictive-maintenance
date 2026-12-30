@@ -163,7 +163,10 @@ def test_shared_runner_audits_exact_rows_before_any_fitting(tmp_path, monkeypatc
         )
 
     assert [call.args[-1] for call in load.call_args_list] == ["train", "validation"]
-    spark.read.parquet.assert_called_once_with(str(tmp_path / "assignments"))
+    from deployment.platform_utils import is_windows
+    assignment_path = (tmp_path / "assignments").resolve()
+    expected_uri = "file:///" + assignment_path.as_posix() if is_windows() else str(assignment_path)
+    spark.read.parquet.assert_called_once_with(expected_uri)
     verifier.assert_called_once_with({"train": train_rows, "validation": val_rows}, assignments, raw_path)
     if valid:
         assert [call.args[0] for call in spark.createDataFrame.call_args_list] == [train_rows, val_rows]

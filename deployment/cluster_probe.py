@@ -10,6 +10,7 @@ import time
 from pyspark.sql import SparkSession, functions as F
 
 from deployment.environment import runtime_setting
+from deployment.platform_utils import configure_spark_environment
 from deployment.standalone import read_local_json
 
 
@@ -18,6 +19,7 @@ def verify_cluster(uri: str, expected_executors: int) -> dict:
     if not master:
         raise SystemExit("Set PREDICTIVE_MAINTENANCE_SPARK_MASTER to the standalone Spark master URI.")
     rows = 240_000
+    configure_spark_environment()
     spark = (
         SparkSession.builder.master(master).appName("Predictive-Maintenance-HDFS-Executor-Probe")
         .config("spark.driver.host", "127.0.0.1").config("spark.driver.bindAddress", "127.0.0.1")

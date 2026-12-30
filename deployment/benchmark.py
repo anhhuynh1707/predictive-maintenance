@@ -15,6 +15,7 @@ from uuid import uuid4
 
 from deployment.environment import runtime_setting
 from deployment.alerts import AlertStore
+from deployment.platform_utils import spark_path, spark_child_uri
 from deployment.optimization import executor_tasks, grouped_tasks, spark_session
 from deployment.replay import replay_records
 from deployment.stream import capture_progress, load_scoring_bundle, start_stream, wait_for_count
@@ -139,8 +140,9 @@ def batch_metrics(batches: list[dict]) -> dict:
 
 def run_replay(spark, bundle, measured, warmup, setting, args, repetition, storage_root):
     run_name = f"{setting.name}-{repetition}"
-    input_uri = f"{storage_root}/{run_name}/input"
-    checkpoint_uri = f"{storage_root}/{run_name}/checkpoint"
+    run_uri = spark_child_uri(storage_root, run_name)
+    input_uri = spark_child_uri(run_uri, "input")
+    checkpoint_uri = spark_child_uri(run_uri, "checkpoint")
     store = AlertStore(args.output_dir / "state" / storage_root.rsplit("/", 1)[-1] / f"{run_name}.sqlite")
     query_session = spark.newSession()
     query_session.conf.set("spark.sql.files.maxPartitionBytes", str(setting.scan_partition_mib * 1024**2))
@@ -217,7 +219,7 @@ def benchmark(args):
     try:
         bundle = load_scoring_bundle(spark, args.model, args.manifest, args.threshold)
         measured = (
-            spark.read.parquet(args.source).select("event_id", *bundle.input_schema.fieldNames())
+            spark.read.parquet(spark_path(args.source)).select("event_id", *bundle.input_schema.fieldNames())
             .orderBy("event_id").limit(args.records).cache()
         )
         if measured.count() != args.records:
@@ -225,7 +227,7 @@ def benchmark(args):
         warmup = measured.orderBy("event_id").limit(args.rows_per_file).withColumn(
             "event_id", F.concat(F.lit("benchmark-warmup-"), F.col("event_id"))
         )
-        storage_root = f"{args.storage_root.rstrip('/')}/replay-{uuid4().hex[:12]}"
+        storage_root = spark_child_uri(args.storage_root, f"replay-{uuid4().hex[:12]}")
         runs = []
         expected = None
         for repetition in range(1, args.repetitions + 1):

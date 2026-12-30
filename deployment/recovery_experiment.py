@@ -25,6 +25,7 @@ from deployment.environment import runtime_setting
 from deployment.evaluate import load_frozen_policy
 from deployment.optimization import executor_tasks
 from deployment.parquet_rows import read_local_parquet_rows
+from deployment.platform_utils import spark_path, spark_child_uri
 from deployment.replay import SparkFileLocation, replay_records
 from deployment.stream import (
     capture_progress, load_scoring_bundle, score_records, spark_session, start_stream,
@@ -274,8 +275,9 @@ def row_for_event(store, event_id):
 
 
 def run_arm(spark, bundle, measured, reference, alert_id, args, storage_root, name, *, restart):
-    input_uri = f"{storage_root}/{name}/input"
-    checkpoint = f"{storage_root}/{name}/checkpoint"
+    arm_uri = spark_child_uri(storage_root, name)
+    input_uri = spark_child_uri(arm_uri, "input")
+    checkpoint = spark_child_uri(arm_uri, "checkpoint")
     database = args.output / name / "predictions.sqlite"
     store = AlertStore(database)
     query_session = spark.newSession()
@@ -458,7 +460,7 @@ def experiment(args):
         bundle = load_scoring_bundle(spark, args.model, args.manifest, args.threshold)
         if set(bundle.input_schema.fieldNames()) != set(SENSOR_COLUMNS):
             raise ValueError("Model input fields differ from the released sensor contract")
-        source_rows = spark.read.parquet(args.source).select("event_id", "label", *SENSOR_COLUMNS).cache()
+        source_rows = spark.read.parquet(spark_path(args.source)).select("event_id", "label", *SENSOR_COLUMNS).cache()
         verified = verify_source_rows([row.asDict() for row in source_rows.collect()], raw, historical_scores)
         # Labels are used only for provenance reconciliation; never pass them to model/replay.
         label_free = source_rows.select("event_id", *bundle.input_schema.fieldNames())

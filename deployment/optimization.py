@@ -10,12 +10,14 @@ import statistics
 import time
 
 from deployment.environment import runtime_setting
+from deployment.platform_utils import configure_spark_environment
 from deployment.standalone import read_local_json
 
 
 def spark_session(name, master):
     from pyspark.sql import SparkSession
 
+    configure_spark_environment()
     builder = (
         SparkSession.builder.master(master).appName(name)
         .config("spark.driver.memory", "768m").config("spark.ui.enabled", "true")

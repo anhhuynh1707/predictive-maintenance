@@ -3,26 +3,23 @@
 from __future__ import annotations
 
 from pathlib import Path
-from urllib.parse import urlsplit
 from uuid import uuid4
 
 from pyspark.sql import DataFrame, SparkSession
 
+from deployment.platform_utils import spark_child_uri, spark_path
+
 
 def normalize_uri(uri: str | Path) -> str:
-    value = str(uri)
-    scheme = urlsplit(value).scheme
-    if scheme not in {"", "file", "hdfs"}:
-        raise ValueError(f"Storage requires a local path, file URI, or hdfs URI, got {scheme!r}")
-    return value if scheme else str(Path(value).resolve())
+    return spark_path(uri)
 
 
 def clean_uri(storage_uri: str | Path) -> str:
-    return f"{normalize_uri(storage_uri).rstrip('/')}/clean"
+    return spark_child_uri(storage_uri, "clean")
 
 
 def quarantine_uri(storage_uri: str | Path) -> str:
-    return f"{normalize_uri(storage_uri).rstrip('/')}/quarantine"
+    return spark_child_uri(storage_uri, "quarantine")
 
 
 def read_clean(spark: SparkSession, storage_uri: str | Path) -> DataFrame:

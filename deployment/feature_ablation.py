@@ -32,6 +32,7 @@ from deployment.features import (
 )
 from deployment.model_registry import safe_token, save_model, write_json
 from deployment.models import Candidate, build_classifier, score_candidate, with_balanced_weights
+from deployment.platform_utils import spark_path
 from deployment.splitting import ASSIGNMENT_FIELDS, load_split
 from deployment.stream import ScoringBundle, score_records, spark_session
 from deployment.threshold import BinaryScores, OperatingPoint, select_alert_threshold
@@ -348,7 +349,7 @@ def run_development_experiment(
     train_rows = [row.asDict() for row in training_raw.collect()]
     validation_rows = [row.asDict() for row in validation_raw.collect()]
     assignment_rows = [
-        row.asDict() for row in spark.read.parquet(str(split_root / "assignments"))
+        row.asDict() for row in spark.read.parquet(spark_path(split_root / "assignments"))
         .select(*ASSIGNMENT_FIELDS).collect()
     ]
     provenance = verify_snapshot_provenance(

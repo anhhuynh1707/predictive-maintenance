@@ -12,6 +12,7 @@ from pyspark.sql import functions as F
 from deployment.alerts import AlertStore
 from deployment.evaluate import load_frozen_policy
 from deployment.monitoring import make_handler
+from deployment.platform_utils import spark_child_uri
 from deployment.replay import SparkFileLocation, replay_records
 from deployment.splitting import load_split
 from deployment.stream import (
@@ -54,8 +55,8 @@ def verify(args):
             raise FileExistsError("Choose a new HDFS verification run path")
         args.runtime.mkdir(parents=True, exist_ok=False)
         database = args.runtime / "predictions.sqlite"
-        input_uri = f"{location.uri}/input"
-        checkpoint = f"{location.uri}/checkpoint"
+        input_uri = spark_child_uri(location.uri, "input")
+        checkpoint = spark_child_uri(location.uri, "checkpoint")
         bundle = load_scoring_bundle(spark, model_root / "pipeline", model_root / "manifest.json", args.policy)
         holdout = load_split(spark, args.splits, "test").select("event_id", *bundle.input_schema.fieldNames())
         reference = {row.event_id: row.probability for row in score_records(holdout, bundle).collect()}
@@ -109,9 +110,11 @@ def verify(args):
             "simulated_event_time": True, "sink": counts,
         }
     finally:
-        if query is not None and query.isActive:
-            query.stop()
-        spark.stop()
+        try:
+            if query is not None and query.isActive:
+                query.stop()
+        finally:
+            spark.stop()
 
 
 def main():

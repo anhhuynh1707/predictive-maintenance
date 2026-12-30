@@ -8,6 +8,7 @@ from pyspark.ml import PipelineModel
 
 from deployment.features import FEATURE_INPUT_SCHEMA
 from deployment.models import POSITIVE_CLASS_INDEX
+from deployment.platform_utils import spark_path
 
 
 TOKEN = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,95}")
@@ -30,14 +31,14 @@ def save_model(
     if model_directory.name != safe_token(model_version):
         raise ValueError("The artifact directory must be named for its model version")
     model_directory.mkdir(parents=True)
-    model.write().save(str(model_directory / "pipeline"))
+    model.write().save(spark_path(model_directory / "pipeline"))
     write_json(model_directory / "manifest.json", {
         **metadata,
         "model_version": model_version,
         "input_schema": FEATURE_INPUT_SCHEMA.jsonValue(),
         "positive_class_index": POSITIVE_CLASS_INDEX,
     })
-    return PipelineModel.load(str(model_directory / "pipeline"))
+    return PipelineModel.load(spark_path(model_directory / "pipeline"))
 
 
 def load_registered_model(model_root: str | Path, model_version: str) -> PipelineModel:
@@ -49,4 +50,4 @@ def load_registered_model(model_root: str | Path, model_version: str) -> Pipelin
         or manifest.get("input_schema") != FEATURE_INPUT_SCHEMA.jsonValue()
     ):
         raise ValueError(f"Model manifest disagrees with the scoring contract at {directory}")
-    return PipelineModel.load(str(directory / "pipeline"))
+    return PipelineModel.load(spark_path(directory / "pipeline"))

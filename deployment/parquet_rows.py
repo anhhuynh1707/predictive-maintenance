@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 import json
-import os
 from pathlib import Path
-import shutil
 import subprocess
+
+from deployment.platform_utils import java_executable, spark_path
 
 
 def read_local_parquet_rows(path: str | Path) -> list[dict]:
@@ -26,14 +26,11 @@ def read_local_parquet_rows(path: str | Path) -> list[dict]:
     jars = Path(pyspark.__file__).resolve().parent / "jars"
     if not jars.is_dir():
         raise FileNotFoundError(f"PySpark bundled JAR directory missing: {jars}")
-    java_home = os.environ.get("JAVA_HOME")
-    java = str(Path(java_home) / "bin/java") if java_home else shutil.which("java")
-    if not java or not Path(java).is_file():
-        raise FileNotFoundError("Set JAVA_HOME to JDK 17 or put java on PATH")
+    java = java_executable()
     helper = Path(__file__).with_name("ParquetRows.java").resolve()
     try:
         process = subprocess.run(
-            [java, "-cp", str(jars / "*"), str(helper), *(str(file) for file in files)],
+            [java, "-cp", str(jars / "*"), str(helper), *(spark_path(file) for file in files)],
             check=True, capture_output=True, text=True, encoding="utf-8",
         )
     except subprocess.CalledProcessError as exc:

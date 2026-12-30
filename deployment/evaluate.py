@@ -12,6 +12,7 @@ import statistics
 import tempfile
 from typing import Iterable, Mapping
 
+from deployment.platform_utils import spark_path
 from deployment.threshold import BinaryScores, select_alert_threshold
 
 
@@ -327,7 +328,7 @@ def freeze_spark_run(
     """Read only saved training OOF and validation predictions for freezing."""
     development_directory = Path(development_directory).resolve()
     candidates, registry_hash = read_registry(development_directory)
-    scores = [spark.read.parquet(str(development_directory / split)) for split in ("oof", "validation")]
+    scores = [spark.read.parquet(spark_path(development_directory / split)) for split in ("oof", "validation")]
     return freeze_from_scores(
         scores[0].toLocalIterator(), scores[1].toLocalIterator(), candidates, policy_path,
         max_false_positive_rate=max_false_positive_rate, registry_sha256=registry_hash,
@@ -363,8 +364,8 @@ def evaluate_registered_holdout(
             outcomes = score_candidate(holdout, candidate_id, model=model)
         scored.append(outcomes)
     predictions_path = Path(predictions_path).resolve()
-    reduce(lambda left, right: left.unionByName(right), scored).write.mode("errorifexists").parquet(str(predictions_path))
-    rows = spark.read.parquet(str(predictions_path)).toLocalIterator()
+    reduce(lambda left, right: left.unionByName(right), scored).write.mode("errorifexists").parquet(spark_path(predictions_path))
+    rows = spark.read.parquet(spark_path(predictions_path)).toLocalIterator()
     return evaluate_holdout(policy_path, rows, report_path, figures_dir=figures_dir)
 
 def jsonl_rows(path: Path):

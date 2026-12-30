@@ -8,6 +8,8 @@ from pathlib import Path
 from pyspark.ml import Pipeline
 from pyspark.sql import SparkSession, functions as F
 
+from deployment.platform_utils import configure_spark_environment, spark_path
+
 from deployment.features import FEATURE_INPUTS, FEATURE_VECTOR_COL, feature_stages
 from deployment.splitting import ASSIGNMENT_FIELDS, SPLIT_NAMES, assign_splits, load_split, summarize_splits
 
@@ -62,9 +64,9 @@ def verify_features(training):
 
 def verify(spark, clean, root):
     manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
-    reference = spark.read.parquet(str(root / "assignments")).select(*ASSIGNMENT_FIELDS)
+    reference = spark.read.parquet(spark_path(root / "assignments")).select(*ASSIGNMENT_FIELDS)
     regenerated = assign_splits(
-        spark.read.parquet(clean).repartition(7), seed=manifest["seed"], num_folds=manifest["num_folds"],
+        spark.read.parquet(spark_path(clean)).repartition(7), seed=manifest["seed"], num_folds=manifest["num_folds"],
     ).select(*ASSIGNMENT_FIELDS).persist()
     try:
         if not same_rows(reference, regenerated):
@@ -102,6 +104,7 @@ def main():
     parser.add_argument("--splits", type=Path, default=Path("artifacts/splits"))
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
+    configure_spark_environment()
     spark = (
         SparkSession.builder.master("local[2]").appName("PredictiveMaintenanceSnapshotSplitVerification")
         .config("spark.sql.shuffle.partitions", 4).getOrCreate()

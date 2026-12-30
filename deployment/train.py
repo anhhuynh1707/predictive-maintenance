@@ -22,6 +22,7 @@ from deployment.models import (
     score_candidate,
     with_balanced_weights,
 )
+from deployment.platform_utils import spark_path
 from deployment.splitting import load_split
 from deployment.stream import spark_session
 
@@ -173,7 +174,7 @@ def train_models(
                     score_candidate(
                         fold_validation, item.candidate_id, model=model,
                         constant_probability=parameters.get("constant_probability"),
-                    ).write.mode("append").parquet(str(outputs / "oof"))
+                    ).write.mode("append").parquet(spark_path(outputs / "oof"))
                     print(f"Completed out-of-fold scores for {item.candidate_id}, fold {fold}", flush=True)
 
             for item, model, parameters in fit_candidates(training, candidates, counts, seed):
@@ -196,13 +197,13 @@ def train_models(
                 score_candidate(
                     validation, item.candidate_id, model=model,
                     constant_probability=parameters.get("constant_probability"),
-                ).write.mode("append").parquet(str(outputs / "validation"))
+                ).write.mode("append").parquet(spark_path(outputs / "validation"))
                 registry.append(metadata)
                 print(f"Saved validation scores for {item.candidate_id}", flush=True)
 
             summary = validate_score_coverage(
-                spark.read.parquet(str(outputs / "oof")),
-                spark.read.parquet(str(outputs / "validation")),
+                spark.read.parquet(spark_path(outputs / "oof")),
+                spark.read.parquet(spark_path(outputs / "validation")),
                 sizes, validation_rows, wanted,
             )
             report = {

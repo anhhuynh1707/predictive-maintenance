@@ -8,6 +8,7 @@ import time
 from uuid import uuid4
 
 from deployment.alerts import utc_now
+from deployment.platform_utils import spark_path
 
 
 class SparkFileLocation:
@@ -15,7 +16,7 @@ class SparkFileLocation:
 
     def __init__(self, spark, uri):
         self.path_type = spark._jvm.org.apache.hadoop.fs.Path
-        path = self.path_type(str(uri))
+        path = self.path_type(spark_path(uri))
         self.filesystem = path.getFileSystem(spark.sparkContext._jsc.hadoopConfiguration())
         self.path = self.filesystem.makeQualified(path)
         self.uri = self.path.toString()
@@ -130,7 +131,7 @@ def main():
     try:
         _, input_schema = load_manifest(args.manifest)
         result = replay_records(
-            spark.read.parquet(args.source), input_schema, args.input,
+            spark.read.parquet(spark_path(args.source)), input_schema, args.input,
             rows_per_file=args.rows_per_file, interval_seconds=args.interval_seconds, limit=args.limit,
         )
         print(json.dumps(asdict(result)))

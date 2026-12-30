@@ -11,16 +11,19 @@ from pyspark.sql.types import DoubleType, StructField, StructType
 
 from deployment.alerts import AlertStore
 from deployment.monitoring import dashboard_snapshot
+from deployment.platform_utils import spark_path
 from deployment.replay import replay_records
 from deployment.stream import capture_progress, load_scoring_bundle, score_records, spark_session, start_stream, wait_for_count
 
 
 def main():
-    spark = spark_session("Predictive Maintenance synthetic stream verification", shuffle_partitions=2)
-    spark.sparkContext.setLogLevel("WARN")
-    query = None
-    try:
-        with tempfile.TemporaryDirectory(prefix="predictive-maintenance-synthetic-stream-") as directory:
+    # Exercise a local path with spaces and keep the temporary files available
+    # until both the query and Spark have stopped (important on Windows).
+    with tempfile.TemporaryDirectory(prefix="predictive-maintenance synthetic stream-") as directory:
+        spark = spark_session("Predictive Maintenance synthetic stream verification", shuffle_partitions=2)
+        query = None
+        try:
+            spark.sparkContext.setLogLevel("WARN")
             root = Path(directory)
             training = spark.createDataFrame(
                 [(-4.0, 0.0), (-3.0, 0.0), (-2.0, 0.0), (-1.0, 0.0),
@@ -31,7 +34,7 @@ def main():
             Pipeline(stages=[
                 VectorAssembler(inputCols=["synthetic_sensor"], outputCol="features"),
                 LogisticRegression(maxIter=8),
-            ]).fit(training).write().save(model_path)
+            ]).fit(training).write().save(spark_path(model_path))
             model_version = "synthetic-fixture-v1"
             input_schema = StructType([StructField("synthetic_sensor", DoubleType(), False)])
             manifest_path, threshold_path = root / "manifest.json", root / "threshold.json"
@@ -93,10 +96,12 @@ def main():
                 "batch_stream_max_abs_probability_delta": delta, "initial_new_files": first_replay.files,
                 "after_restart": snapshot["counts"], "persisted_progress_batches": len(snapshot["progress"]),
             }))
-    finally:
-        if query is not None and query.isActive:
-            query.stop()
-        spark.stop()
+        finally:
+            try:
+                if query is not None and query.isActive:
+                    query.stop()
+            finally:
+                spark.stop()
 
 
 if __name__ == "__main__":

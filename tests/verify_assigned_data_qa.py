@@ -9,6 +9,8 @@ from pathlib import Path
 
 from pyspark.sql import SparkSession
 
+from deployment.platform_utils import configure_spark_environment, spark_child_uri, spark_path
+
 
 SOURCE_SHA256 = "dc6630cd9b1f0f853922fad78a1b6436570d3f1ec863f1dd5c4340ac56bc8a8e"
 ASSIGNED_FIELDS = (
@@ -85,6 +87,7 @@ def main():
     parser.add_argument("--output", required=True, type=Path)
     args = parser.parse_args()
     expected = read_original(args.raw)
+    configure_spark_environment()
     spark = (
         SparkSession.builder.master("local[1]").appName("PredictiveMaintenanceIndependentAssignedDataQA")
         .config("spark.sql.shuffle.partitions", "2").getOrCreate()
@@ -92,7 +95,7 @@ def main():
     spark.sparkContext.setLogLevel("WARN")
     try:
         for path in (args.local, args.hdfs):
-            seen, _, _ = verify_rows(spark.read.parquet(path), expected)
+            seen, _, _ = verify_rows(spark.read.parquet(spark_path(path)), expected)
             require(seen == set(expected), f"Incomplete verified rows: {path}")
 
         fold_counts = ({0: 2255, 1: 79}, {0: 2254, 1: 79}, {0: 2254, 1: 79})
@@ -100,7 +103,7 @@ def main():
         seen = set()
         for split, expected_labels in split_label_counts.items():
             _, labels, counts = verify_rows(
-                spark.read.parquet(f"{args.splits}/{split}"), expected, split=split, seen=seen,
+                spark.read.parquet(spark_child_uri(args.splits, split)), expected, split=split, seen=seen,
             )
             require(labels == expected_labels, f"Class counts differ for {split}")
             if split == "train":
