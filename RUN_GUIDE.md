@@ -36,27 +36,38 @@ python -m pip check
 
 Alternatively, use a named Conda environment (`conda create -n pm-win python=3.11 pip -y`, then `conda activate pm-win`) and install the same requirements. Choose one method; do not create a second Python venv inside an activated Conda environment. If an existing .venv is a standard Python virtual environment rather than a Conda environment, use its `Scripts/Activate.ps1` instead, provided its Python is 3.11 and the exact requirements are installed.
 
-Set variables for the active PowerShell session. Replace both example directories with the actual JDK and verified native Hadoop client installation locations:
+#### If JDK 25 (or another newer JDK) is already installed
+
+Keep it installed. The pinned [Spark 4.0.2 runtime](https://spark.apache.org/docs/4.0.2/) officially supports Java 17 and 21, not Java 25; this project deliberately uses and validates JDK 17 for reproducible results. An installed JDK 25 is not itself a problem, but running this project's Spark/HDFS processes with it is unsupported. JDK 21 is also not the project's validated configuration.
+
+Install or extract a full [Temurin JDK 17](https://adoptium.net/temurin/releases/?version=17) for Windows alongside JDK 25. For example, an extracted JDK ZIP can live under `C:/Tools/jdk-17` (the actual extracted directory may include a patch version). Select the JDK folder that directly contains `bin/java.exe` and `bin/javac.exe`. No uninstall, global Java downgrade or system-wide PATH edit is required.
+
+Set variables for the active PowerShell session **after activating Conda**. Replace both example directories with the actual JDK 17 and verified native Hadoop client installation locations. These assignments affect this terminal and child processes only; JDK 25 can remain the default elsewhere:
 
 ```powershell
-$env:JAVA_HOME = 'C:/REPLACE_WITH_INSTALLED_JDK_17'
+$env:JAVA_HOME = 'C:/REPLACE_WITH_INSTALLED_OR_EXTRACTED_JDK_17'
+# Example: C:/Tools/jdk-17 (do not point at JDK 25 or the bin subfolder).
 $env:HADOOP_HOME = 'C:/REPLACE_WITH_VERIFIED_HADOOP_3.4.1'
-if (!(Test-Path "$env:JAVA_HOME/bin/javac.exe")) { throw 'A full JDK 17 is required' }
+if (!(Test-Path "$env:JAVA_HOME/bin/java.exe") -or !(Test-Path "$env:JAVA_HOME/bin/javac.exe")) { throw 'A full JDK 17 is required' }
 if (!(Test-Path "$env:HADOOP_HOME/bin/winutils.exe") -or !(Test-Path "$env:HADOOP_HOME/bin/hadoop.dll")) { throw 'Missing verified native Hadoop client helpers' }
 $env:Path = "$env:JAVA_HOME/bin;$env:HADOOP_HOME/bin;$env:Path"
 $env:SPARK_LOCAL_IP = '127.0.0.1'
 $env:PYSPARK_PYTHON = (Get-Command python).Source
 $env:PYTHONPATH = (Get-Location).Path
 
+# Verify the selected executable and the Java command resolved by this terminal.
+& "$env:JAVA_HOME/bin/java.exe" -version
+(Get-Command java.exe).Source
 java -version
 javac -version
 python -c "from deployment.platform_utils import java_executable, validate_java17; print(java_executable(), validate_java17())"
+if ($LASTEXITCODE -ne 0) { throw 'Select JDK 17 before continuing' }
 python -c "import sys,pyspark,pandas,numpy; print(sys.executable, pyspark.__version__, pandas.__version__, numpy.__version__)"
 python -c "import pyspark,pathlib; print([p.name for p in (pathlib.Path(pyspark.__file__).parent/'jars').glob('hadoop-client-*.jar')])"
 Get-FileHash -Algorithm SHA256 "$env:HADOOP_HOME/bin/winutils.exe","$env:HADOOP_HOME/bin/hadoop.dll"
 ```
 
-Expected: Python 3.11, Java 17, PySpark 4.0.2, pandas 2.2.3, NumPy 1.26.4, and no broken requirements. The benchmark requirements include the base requirements plus scikit-learn, SciPy, joblib, threadpoolctl and psutil; use them for T3 and Windows HDFS process ownership checks. A pandas 3.x or newer Spark installation is not the pinned reproducibility environment. If a new terminal is opened, activate the same environment and repeat the session-variable setup from the repository root.
+Expected: Python 3.11, Java 17, PySpark 4.0.2, pandas 2.2.3, NumPy 1.26.4, and no broken requirements. The benchmark requirements include the base requirements plus scikit-learn, SciPy, joblib, threadpoolctl and psutil; use them for T3 and Windows HDFS process ownership checks. A pandas 3.x or newer Spark installation is not the pinned reproducibility environment. If a new terminal is opened, activate the same environment and repeat the session-variable setup from the repository root. All Spark/JVM processes, Maven, the live scorer/replay terminals and notebook kernels must inherit the selected JDK 17. Start JupyterLab from the configured PowerShell terminal and restart any previously running kernel. For VS Code's notebook integration, launch VS Code from the configured terminal (close any existing VS Code instance first, saving work) or use the JupyterLab workflow if the selected environment is not inherited. Closing the configured terminal does not change the machine's default JDK 25.
 
 Run these commands in order, stopping on any nonzero exit code. Keep logs private:
 
@@ -470,6 +481,7 @@ The [performance benchmark section](deployment/README.md#performance-benchmarks)
 | Windows native Hadoop helper missing or incompatible | Verify version-matched, authenticated `winutils.exe` and `hadoop.dll`, correct `HADOOP_HOME`, and its bin directory on PATH. Do not mix Hadoop client/server native binaries. |
 | Windows path errors | Use local or mapped drive-letter paths; quote paths containing spaces and avoid raw UNC paths. |
 | Python/pandas/Spark version mismatch | Activate the intended environment and install the exact pinned requirements using `python -m pip`; run `python -m pip check`. |
+| Java reports 25, 23 or another unexpected version | Keep the existing JDK installed; select the JDK 17 home after activating Conda as shown in W1, prepend its bin directory to the session PATH, and recheck both Java commands and the project validator. Restart any already-running notebook kernel. |
 | Java gateway exits | Confirm JDK 17, `JAVA_HOME`, local permissions and that localhost socket binds are allowed. |
 | `PermissionError: Operation not permitted` from a Jupyter kernel launch | The environment may block localhost ports. Use a conventional local machine or appropriate notebook runtime; do not report that run as complete. |
 | Bare pytest collects duplicate archived test modules | Use `python -m pytest -q tests`. |
